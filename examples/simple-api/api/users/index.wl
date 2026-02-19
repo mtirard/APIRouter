@@ -5,18 +5,18 @@
 <|
   "GET" -> Function[{params},
     HTTPResponse[200,
-      ExportForm[
+      ExportString[
         {<|"id" -> 1, "name" -> "Alice"|>, <|"id" -> 2, "name" -> "Bob"|>},
-        "JSON"
+        "RawJSON"
       ],
       <|"Content-Type" -> "application/json"|>
     ]
   ],
 
   "POST" -> Function[{params},
-    Module[{body = ImportString[HTTPRequestData["Body"], "JSON"]},
+    Module[{body = ImportString[HTTPRequestData["Body"], "RawJSON"]},
       HTTPResponse[201,
-        ExportForm[<|"id" -> 3, "name" -> body["name"]|>, "JSON"],
+        ExportString[<|"id" -> 3, "name" -> body["name"]|>, "RawJSON"],
         <|"Content-Type" -> "application/json"|>
       ]
     ]

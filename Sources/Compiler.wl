@@ -65,11 +65,11 @@ ParsePathString[path_String] :=
 (* The WL StringExpression pattern for one dynamic segment.
    This is a named pattern: "id:DigitCharacter.." etc.
    These strings are embedded in the LHS of a URLDispatcher rule. *)
-SegmentPattern[{"dynamic", name_String, "String"}]  := name <> ":Except[\"/\"].."
-SegmentPattern[{"dynamic", name_String, "Integer"}] := name <> ":DigitCharacter.."
-SegmentPattern[{"dynamic", name_String, "Number"}]  := name <> ":(DigitCharacter|\".\"|\"-\").."
-SegmentPattern[{"dynamic", name_String, "Boolean"}] := name <> ":(\"true\"|\"false\")"
-SegmentPattern[{"dynamic", name_String, "UUID"}]    := name <> ":(HexadecimalCharacter|\"-\").."
+SegmentPattern[{"dynamic", name_String, "String"}]  := "herald$" <> name <> ":Except[\"/\"].."
+SegmentPattern[{"dynamic", name_String, "Integer"}] := "herald$" <> name <> ":DigitCharacter.."
+SegmentPattern[{"dynamic", name_String, "Number"}]  := "herald$" <> name <> ":(DigitCharacter|\".\"|\"-\").."
+SegmentPattern[{"dynamic", name_String, "Boolean"}] := "herald$" <> name <> ":(\"true\"|\"false\")"
+SegmentPattern[{"dynamic", name_String, "UUID"}]    := "herald$" <> name <> ":(HexadecimalCharacter|\"-\").."
 
 (* Build the full LHS pattern string for a route.
    Consecutive literals are folded into one quoted string.
@@ -101,11 +101,11 @@ PathToLHS[segments_List] :=
 
 (* The RHS expression that coerces a matched pattern variable to its WL type.
    For the params Association in the generated rule. *)
-ParamRHS[name_String, "String"]  := name
-ParamRHS[name_String, "Integer"] := "FromDigits[" <> name <> "]"
-ParamRHS[name_String, "Number"]  := "ToExpression[" <> name <> "]"
-ParamRHS[name_String, "Boolean"] := "(\"true\" === " <> name <> ")"
-ParamRHS[name_String, "UUID"]    := name
+ParamRHS[name_String, "String"]  := "herald$" <> name
+ParamRHS[name_String, "Integer"] := "FromDigits[herald$" <> name <> "]"
+ParamRHS[name_String, "Number"]  := "ToExpression[herald$" <> name <> "]"
+ParamRHS[name_String, "Boolean"] := "(\"true\" === herald$" <> name <> ")"
+ParamRHS[name_String, "UUID"]    := "herald$" <> name
 
 (* Build the pathParams Association string for the RHS of a rule.
    PathToParams[{{"literal","users"}, {"dynamic","id","Integer"}}]

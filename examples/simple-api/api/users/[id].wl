@@ -10,16 +10,16 @@
   "GET" -> Function[{params},
     Module[{id = params["id"]},
       HTTPResponse[200,
-        ExportForm[<|"id" -> id, "name" -> "Alice"|>, "JSON"],
+        ExportString[<|"id" -> id, "name" -> "Alice"|>, "RawJSON"],
         <|"Content-Type" -> "application/json"|>
       ]
     ]
   ],
 
   "PUT" -> Function[{params},
-    Module[{id = params["id"], body = ImportString[HTTPRequestData["Body"], "JSON"]},
+    Module[{id = params["id"], body = ImportString[HTTPRequestData["Body"], "RawJSON"]},
       HTTPResponse[200,
-        ExportForm[<|"id" -> id, "name" -> body["name"], "updated" -> True|>, "JSON"],
+        ExportString[<|"id" -> id, "name" -> body["name"], "updated" -> True|>, "RawJSON"],
         <|"Content-Type" -> "application/json"|>
       ]
     ]

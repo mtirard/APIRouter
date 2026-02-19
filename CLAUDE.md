@@ -93,9 +93,8 @@ A handler file must:
 - Functional style throughout; avoid mutation
 - `Module[{...}, ...]` for local scoping in handlers
 - `HTTPResponse[status, body, headers]` for all responses
-- `ExportForm[expr, "JSON"]` for JSON bodies; `<|"Content-Type" -> "application/json"|>`
-  in the headers association
-- `ImportString[HTTPRequestData["Body"], "JSON"]` to parse JSON request bodies
+- `ExportString[expr, "RawJSON"]` for JSON bodies (`HTTPResponse` body must be a String, byte array, or byte list; `ExportForm` is a web-framework head that doesn't evaluate in plain kernels); `<|"Content-Type" -> "application/json"|>` in the headers association
+- `ImportString[HTTPRequestData["Body"], "RawJSON"]` to parse JSON request bodies (`"JSON"` returns a List of rules; `"RawJSON"` returns an Association)
 - Error handling in build step uses `Throw`/`Catch` with tag `Herald`Private`$HeraldError`
 - All `Message` calls go through `HeraldError` (fatal) or `HeraldWarn` (non-fatal)
 

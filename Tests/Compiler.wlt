@@ -53,7 +53,7 @@ VerificationTest[
 
 VerificationTest[
   Herald`Private`PathToLHS[{{"literal","users"}, {"dynamic","id","Integer"}}],
-  "StartOfString ~~ \"/users/\" ~~ id:DigitCharacter.. ~~ EndOfString",
+  "StartOfString ~~ \"/users/\" ~~ herald$id:DigitCharacter.. ~~ EndOfString",
   TestID -> "PathToLHS-one-param"
 ]
 
@@ -61,7 +61,7 @@ VerificationTest[
   Herald`Private`PathToLHS[
     {{"literal","users"}, {"dynamic","id","Integer"}, {"literal","posts"}, {"dynamic","postId","String"}}
   ],
-  "StartOfString ~~ \"/users/\" ~~ id:DigitCharacter.. ~~ \"/posts/\" ~~ postId:Except[\"/\"].. ~~ EndOfString",
+  "StartOfString ~~ \"/users/\" ~~ herald$id:DigitCharacter.. ~~ \"/posts/\" ~~ herald$postId:Except[\"/\"].. ~~ EndOfString",
   TestID -> "PathToLHS-nested"
 ]
 
@@ -75,12 +75,12 @@ VerificationTest[
 
 VerificationTest[
   Herald`Private`PathToParams[{{"literal","users"}, {"dynamic","id","Integer"}}],
-  "<|\"id\" -> FromDigits[id]|>",
+  "<|\"id\" -> FromDigits[herald$id]|>",
   TestID -> "PathToParams-integer-coercion"
 ]
 
 VerificationTest[
   Herald`Private`PathToParams[{{"literal","users"}, {"dynamic","id","String"}}],
-  "<|\"id\" -> id|>",
+  "<|\"id\" -> herald$id|>",
   TestID -> "PathToParams-string-identity"
 ]

@@ -7,3 +7,4 @@
 
 # Wolfram temp files
 *.nb~
+.claude/settings.local.json
