@@ -1,0 +1,9 @@
+.DS_Store
+*.DS_Store
+**/.DS_Store
+
+# Generated router files (check in if you want to track build artifacts)
+# examples/**/_router.wl
+
+# Wolfram temp files
+*.nb~

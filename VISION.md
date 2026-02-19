@@ -1,0 +1,265 @@
+# Herald — Vision
+
+## Problem
+
+Wolfram Web Engine (WWE) resolves URLs to `.wl` files by exact filesystem path match,
+falling back to `DispatchPathString` for shallow remainders. Nested path parameters
+(`/users/123/posts/456`) require handwritten `URLDispatcher` rules. For APIs with many
+resources this means either a monolithic routing file or an ad-hoc mix of file routing
+and manual dispatch.
+
+This project is a build-time tool that generates `URLDispatcher` expressions from a
+structured file tree — a stopgap and proof-of-concept while upstream WWE changes are
+evaluated, and a vehicle for validating design decisions before building them into WWE
+proper.
+
+## Architecture
+
+```
+Source                       Build Step                Runtime
+────────────────────         ──────────────────────    ─────────────────────────
+File tree   ─┐                                         Herald`MethodDispatch
+              ├──► IR ──► URLDispatcher expr ──────►   (tiny WL runtime, loaded
+routes.wl   ─┘             written to _router.wl       once at startup)
+```
+
+The build step is a pure WL transformation: source → self-contained URLDispatcher
+expression. Handler files are evaluated **at build time**; their output is inlined into
+the generated router. Nothing touches the filesystem at request time.
+
+## Source: File Tree
+
+```
+api/
+  users/
+    index.wl              →  /users
+    [id].wl               →  /users/{id}
+    [id]/
+      posts/
+        index.wl          →  /users/{id}/posts
+        [postId].wl       →  /users/{id}/posts/{postId}
+```
+
+Rules:
+- `index.wl` → route for the containing directory path
+- `[param].wl` → wildcard segment, captures the URL segment as `param` (string)
+- A directory `[param]/` scopes sub-routes under that captured segment
+- Literal file/directory names match exactly
+- At most **one** dynamic segment per path level — two dynamic files/dirs at the same
+  level is a build-time error
+- Files named `_router.wl` are ignored (build artifacts)
+
+**Type annotations are not supported in filenames** (colons are forbidden on macOS/Windows
+filesystems). Path param types are declared in path strings instead — see below.
+
+## Source: Config File
+
+For programmatic or non-file-based routing. Useful when handlers are defined inline
+rather than as separate files, or when file-based routing is not preferred.
+
+```wl
+(* routes.wl *)
+{
+  Route["/users",                    <|"GET" -> getUserList, "POST" -> createUser|>],
+  Route["/users/{id:Integer}",       <|"GET" -> getUser, "PUT" -> updateUser, "DELETE" -> deleteUser|>],
+  Route["/users/{id:Integer}/posts", <|"GET" -> getUserPosts|>]
+}
+```
+
+Both sources compile to the same IR. File-based and config-based routes can be mixed.
+
+## Intermediate Representation
+
+A flat list of `Route` expressions — one form only:
+
+```wl
+{
+  Route["/users",                 <|"GET" -> Function[{p}, ...], "POST" -> Function[{p}, ...]|>],
+  Route["/users/{id:Integer}",    <|"GET" -> Function[{p}, ...], "DELETE" -> Function[{p}, ...]|>],
+  Route["/users/{id}/posts",      <|"GET" -> Function[{p}, ...]|>]
+}
+```
+
+- Path strings use `{param}` (string, default) or `{param:Type}` (typed) for dynamic segments
+- The handler value is always a WL Association — never a file path
+- For file-based routes: the build step `Get`s the handler file and uses its return value
+- For config-based routes: the Association is already present
+- Flat, not nested — all downstream generators consume a flat list
+
+### Path Parameter Types
+
+A curated set mapping to both WL string patterns and OpenAPI primitive types:
+
+| Annotation   | WL match pattern              | Coercion         | OpenAPI type             |
+|--------------|-------------------------------|------------------|--------------------------|
+| *(omitted)*  | `Except["/"]..`               | identity (string)| `string`                 |
+| `String`     | `Except["/"]..`               | identity         | `string`                 |
+| `Integer`    | `DigitCharacter..`            | `FromDigits`     | `integer`                |
+| `Number`     | `(DigitCharacter\|"."\|"-")..`| `ToExpression`   | `number`                 |
+| `Boolean`    | `"true"\|"false"`             | `# === "true" &` | `boolean`                |
+| `UUID`       | `(HexadecimalCharacter\|"-")..`| identity        | `string` + `format: uuid`|
+
+Type annotation goes in the path string: `{id:Integer}`. Not in the filename.
+
+Types serve dual purpose: they restrict which URLs match the route (an integer route
+won't match `/users/alice`) **and** they coerce the captured string to the right WL type
+before it reaches the handler.
+
+**Important**: type annotations are not routing discriminators. At most one dynamic
+segment is allowed per path level regardless of type. Two routes like
+`/users/{id:Integer}/...` and `/users/{name:String}/...` as siblings is a build-time
+error — and a REST API design smell.
+
+## Build Output: Generated URLDispatcher
+
+The IR compiles to `_router.wl`:
+
+```wl
+(* _router.wl — GENERATED BY HERALD, DO NOT EDIT *)
+(* Source: api/ | Built: 2026-02-19 *)
+
+Herald`MethodDispatch; (* ensure Herald runtime is loaded *)
+
+URLDispatcher[{
+
+  StartOfString ~~ "/users" ~~ EndOfString :>
+    Herald`MethodDispatch[
+      <|"GET" -> Function[{p}, ...], "POST" -> Function[{p}, ...]|>,
+      <||>
+    ],
+
+  StartOfString ~~ "/users/" ~~ id:DigitCharacter.. ~~ EndOfString :>
+    Herald`MethodDispatch[
+      <|"GET" -> Function[{p}, ...], "DELETE" -> Function[{p}, ...]|>,
+      <|"id" -> FromDigits[id]|>
+    ]
+
+}]
+```
+
+Notes:
+- `StartOfString` / `EndOfString` required for exact matching (URLDispatcher default is
+  prefix-match — a subtle footgun documented in the URLDispatcher reference)
+- `Except["/"]..` matches one or more non-slash characters (one URL segment)
+- Pattern-bound variables (`id`, `postId`) are naturally available in the `:>` RHS via
+  WL's RuleDelayed pattern matching — no special machinery needed
+- Handlers are inlined as WL expressions — the generated file is fully self-contained
+
+## Runtime: Herald`MethodDispatch
+
+`Herald`MethodDispatch[handlers, pathParams]` is the only runtime component:
+
+1. Reads `HTTPRequestData["Method"]`
+2. Looks up the handler for that method
+3. Calls `handler[pathParams]`
+4. Returns 405 with an `Allow` header if the method is not handled
+
+It is tiny and stable. It does not touch the filesystem.
+
+## Handler File Format
+
+A handler file must evaluate to an Association mapping HTTP method strings to functions.
+Each function accepts a single `params` Association of path parameters.
+
+```wl
+(* api/users/[id].wl *)
+<|
+  "GET" -> Function[{params},
+    Module[{id = params["id"]},
+      HTTPResponse[200,
+        ExportForm[<|"id" -> id, "name" -> "Alice"|>, "JSON"],
+        <|"Content-Type" -> "application/json"|>]
+    ]
+  ],
+
+  "PUT" -> Function[{params},
+    Module[{id = params["id"], body = ImportString[HTTPRequestData["Body"], "JSON"]},
+      HTTPResponse[200,
+        ExportForm[<|"id" -> id, "updated" -> True|>, "JSON"],
+        <|"Content-Type" -> "application/json"|>]
+    ]
+  ],
+
+  "DELETE" -> Function[{params},
+    HTTPResponse[204, ""]
+  ]
+|>
+```
+
+`params` contains **only path parameters**, already coerced to their declared types.
+Everything else uses `HTTPRequestData`:
+- `HTTPRequestData["Query"]` — query params as `{"key" -> "value", ...}`
+- `HTTPRequestData["Body"]` — raw request body string
+- `HTTPRequestData["FormRules"]` — form data
+
+**Constraints on handler files:**
+- Must evaluate to an Association — anything else is a build-time error
+- Keys must be valid HTTP method strings — unknown methods are a build-time error
+- Should be **pure expressions** with no top-level side effects (no `x = ...` or
+  `f[x_] := ...` at file scope) — this keeps them testable in isolation and avoids
+  namespace pollution
+
+## Entry Point
+
+Human-authored `index.wl` — stable, never generated:
+
+```wl
+(* index.wl — entry point *)
+$HeraldRoot = DirectoryName[$InputFileName];
+Get[$HeraldRoot <> "../Kernel/Herald.wl"];  (* load Herald runtime *)
+Get[$HeraldRoot <> "_router.wl"]           (* load generated router *)
+```
+
+`_router.wl` is regenerated by the build step; `index.wl` is not touched.
+
+## Build Step
+
+```bash
+# One-shot build
+wolframscript -file build.wl -- api/ _router.wl
+
+# Watch mode (rebuild on any .wl change — trivial wrapper, implement later)
+wolframscript -file watch.wl -- api/ _router.wl
+```
+
+## Local Development
+
+Works with `Wolfram/WebServer` (no Tomcat needed):
+
+```wl
+PacletInstall["Wolfram/WebServer"]
+Needs["Wolfram`WebServer`"]
+WebServer`StartWebServer["DocumentRoot" -> "/path/to/examples/simple-api", "Port" -> 8080]
+```
+
+The same `index.wl` + `_router.wl` pair works with WWE/Tomcat in production.
+
+## Errors and Warnings
+
+The build step should fail loudly on structural problems and warn on likely mistakes:
+
+**Errors (abort build):**
+- Multiple dynamic segments at the same path level
+- Handler file does not evaluate to an Association
+- Unknown HTTP method key in handler Association
+- Unknown type annotation in path string
+- Conflicting routes (two paths matching the same URL pattern)
+
+**Warnings (build continues):**
+- Handler Association is empty (no methods defined)
+- Route defines `HEAD` but not `GET`
+- Handler file has no `DELETE` for a resource that has `GET`
+
+## Future Work
+
+- **Validation**: Query param type coercion and defaults (modelled on `APIFunction`'s
+  `Interpreter`-based param types); JSON body schema validation
+- **OpenAPI generation**: Emit OpenAPI spec from the IR; handlers annotate param types
+  and descriptions as metadata
+- **Catch-all routes**: `[...slug].wl` matching the remainder of the path
+- **Proper 404 vs 405**: 404 if no route matches at all; 405 if route matches but method
+  doesn't (requires checking all routes before returning 404)
+- **Paclet**: Package Herald as a proper WL paclet once the design is validated
+- **Watch mode**: Rebuild on file changes (trivial `fswatch` wrapper)
+- **Type annotations in filenames**: Explore an alternative separator (not `:`) for
+  declaring param types directly in filenames for file-based routing
