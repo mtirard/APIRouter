@@ -1,6 +1,7 @@
 (* Compiler.wlt \[LongDash] Unit tests for Herald`Private`Compiler *)
 
 $HeraldRoot = DirectoryName[$InputFileName] <> "../";
+Get[$HeraldRoot <> "Kernel/Herald.wl"];
 Get[$HeraldRoot <> "Kernel/Errors.wl"];
 Get[$HeraldRoot <> "Kernel/Compiler.wl"];
 

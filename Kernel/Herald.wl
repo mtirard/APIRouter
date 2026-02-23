@@ -1,6 +1,6 @@
 (* Herald.wl — Runtime library
-   This file is loaded at startup by the API entry point (index.wl).
-   It provides Herald`MethodDispatch, the only runtime dependency of generated routers.
+   Loaded at startup by the API entry point (index.wl).
+   Provides Herald`MethodDispatch and Herald`Endpoint.
 *)
 
 BeginPackage["Herald`"]
@@ -8,28 +8,220 @@ BeginPackage["Herald`"]
 MethodDispatch::usage =
   "Herald`MethodDispatch[handlers, pathParams] dispatches the current HTTP request \
 to the handler matching the request method. handlers is an Association mapping HTTP \
-method strings to single-argument Functions. pathParams is an Association of path \
-parameters, already type-coerced. Returns a 405 response with an Allow header if \
-the method is not handled.";
+method strings to Functions or Endpoint[spec, fn] values. pathParams is an Association \
+of path parameters, already type-coerced. Returns a 405 response if the method is not \
+handled.";
+
+Endpoint::usage =
+  "Herald`Endpoint[spec, handler] wraps a handler Function with a validation spec. \
+spec is an Association with optional keys \"Query\" and \"Body\". \
+\"Query\" -> <|name -> queryParamSpec, ...|> validates and coerces URL query parameters \
+(merged into the params Association). \"Body\" -> bodySpec validates the JSON request \
+body (available as #Body in the handler). Endpoint[<||>, handler] is valid and applies \
+no validation beyond plain Function.";
 
 Begin["`Private`"]
 
 $ValidMethods = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"};
 
+(* ── Query param spec normalisation ─────────────────────────────────────────── *)
+
+(* Normalise a single query param spec to a canonical Association.
+   Accepted forms:
+     "Integer"                       required, type "Integer"
+     Restricted["Integer", {1,100}]  required, restricted type
+     "Integer" -> 1                  optional with default 1
+     Restricted[...] -> 1            optional restricted with default
+     <|"Interpreter"->..., ...|>     already canonical *)
+normaliseQuerySpec[spec_Association] := spec
+normaliseQuerySpec[Rule[type_, default_]] :=
+  <|"Interpreter" -> type, "Required" -> False, "Default" -> default|>
+normaliseQuerySpec[type_] :=
+  <|"Interpreter" -> type, "Required" -> True|>
+
+(* ── Body field spec normalisation ──────────────────────────────────────────── *)
+
+(* Normalise a body field spec to {interpSpec, required, hasDefault, default}.
+   Accepted forms:
+     "String"                                             required
+     "EmailAddress"                                       required
+     CompoundElement[...]                                 required, nested spec
+     <|"Interpreter" -> ..., "Required" -> False, ...|>  association form *)
+normaliseBodyFieldSpec[assoc_Association] :=
+  { Lookup[assoc, "Interpreter", "String"],
+    Lookup[assoc, "Required",    True],
+    KeyExistsQ[assoc, "Default"],
+    Lookup[assoc, "Default",     None] }
+normaliseBodyFieldSpec[spec_] :=
+  {spec, True, False, None}
+
+(* ── Query validation ────────────────────────────────────────────────────────── *)
+
+(* Validate and coerce all declared query params from the current request.
+   Returns {coercedAssociation, errorList}. *)
+validateQuery[querySpec_Association] :=
+  Module[{queryData = Association[HTTPRequestData["Query"]],
+          errors = {}, coerced = <||>},
+    KeyValueMap[
+      Function[{name, rawSpec},
+        Module[{spec = normaliseQuerySpec[rawSpec],
+                interp, required, hasDefault, default, raw, result},
+          interp     = spec["Interpreter"];
+          required   = Lookup[spec, "Required",  True];
+          hasDefault = KeyExistsQ[spec, "Default"];
+          default    = Lookup[spec, "Default",   None];
+          raw        = Lookup[queryData, name,   Missing[]];
+          Which[
+            MissingQ[raw] && required && !hasDefault,
+              AppendTo[errors,
+                <|"source" -> "query", "param" -> name,
+                  "message" -> "Parameter is required"|>],
+            MissingQ[raw] && hasDefault,
+              AssociateTo[coerced, name -> default],
+            MissingQ[raw],
+              AssociateTo[coerced, name -> Missing["KeyAbsent", name]],
+            True,
+              result = Quiet[Interpreter[interp][raw]];
+              If[FailureQ[result],
+                AppendTo[errors,
+                  <|"source" -> "query", "param" -> name,
+                    "message" -> result["Message"]|>],
+                AssociateTo[coerced, name -> result]
+              ]
+          ]
+        ]
+      ],
+      querySpec
+    ];
+    {coerced, errors}
+  ]
+
+(* ── Body validation ─────────────────────────────────────────────────────────── *)
+
+(* Validate and coerce the JSON request body against bodySpec.
+   Returns {coercedBody, errorList}.
+   coercedBody is Missing[] when there are errors.
+
+   bodySpec can be:
+     - A plain Association of field specs (extended form, supports per-field
+       Required/Default via association form values). All valid Interpreter types
+       accepted, including "EmailAddress", "URL", "PhoneNumber", CompoundElement,
+       RepeatingElement, etc. Herald wraps it in CompoundElement automatically.
+     - Any direct Interpreter spec: CompoundElement[...], RepeatingElement[...],
+       a type string like "String", etc. *)
+validateBody[bodySpec_] :=
+  Module[{rawBody = HTTPRequestData["Body"], parsed},
+
+    (* Parse JSON — empty body is treated as an empty association *)
+    parsed = If[rawBody === "" || rawBody === None,
+      <||>,
+      Module[{p = Quiet[Check[ImportString[rawBody, "RawJSON"], $Failed]]},
+        If[p === $Failed || FailureQ[p],
+          Return[{Missing[],
+            {<|"source" -> "body", "param" -> None,
+               "message" -> "Request body is not valid JSON"|>}}]
+        ];
+        p
+      ]
+    ];
+
+    Which[
+
+      (* ── Extended Association form ──────────────────────────────────────────
+         Each field value is either a direct Interpreter spec or an Association
+         with "Interpreter", "Required", "Default" keys (mirrors APIFunction).
+         Interpreter[CompoundElement[...]] returns a partial result where each
+         field is its coerced value, a Failure object, or Missing["NoInput"]
+         (absent from input). We collect all field errors in one pass. *)
+      AssociationQ[bodySpec],
+        Module[{norms, interpAssoc, result, errors = {}, finalBody = <||>},
+          norms      = Map[normaliseBodyFieldSpec, bodySpec];
+          interpAssoc = Map[First, norms];
+          result     = Quiet[Interpreter[CompoundElement[interpAssoc]][parsed]];
+          KeyValueMap[
+            Function[{field, norm},
+              Module[{val = result[field],
+                      required = norm[[2]], hasDefault = norm[[3]], default = norm[[4]]},
+                Which[
+                  FailureQ[val],
+                    AppendTo[errors,
+                      <|"source" -> "body", "param" -> field,
+                        "message" -> val["Message"]|>],
+                  val === Missing["NoInput"] && required && !hasDefault,
+                    AppendTo[errors,
+                      <|"source" -> "body", "param" -> field,
+                        "message" -> "Field is required"|>],
+                  val === Missing["NoInput"] && hasDefault,
+                    AssociateTo[finalBody, field -> default],
+                  val === Missing["NoInput"],
+                    Null,  (* optional, absent — omit from finalBody *)
+                  True,
+                    AssociateTo[finalBody, field -> val]
+                ]
+              ]
+            ],
+            norms
+          ];
+          If[errors =!= {}, {Missing[], errors}, {finalBody, {}}]
+        ],
+
+      (* ── Direct Interpreter spec ────────────────────────────────────────────
+         CompoundElement, RepeatingElement, type string, etc.
+         Applied as-is; a Failure yields a single error. *)
+      True,
+        Module[{result = Quiet[Interpreter[bodySpec][parsed]]},
+          If[FailureQ[result],
+            {Missing[],
+              {<|"source" -> "body", "param" -> None,
+                 "message" -> result["Message"]|>}},
+            {result, {}}
+          ]
+        ]
+    ]
+  ]
+
+(* ── Endpoint dispatch ───────────────────────────────────────────────────────── *)
+
+dispatchEndpoint[Endpoint[spec_Association, fn_], pathParams_Association] :=
+  Module[{hasQuery = KeyExistsQ[spec, "Query"],
+          hasBody  = KeyExistsQ[spec, "Body"],
+          queryCoerced, queryErrors, bodyResult, bodyErrors,
+          allErrors, mergedParams},
+    {queryCoerced, queryErrors} =
+      If[hasQuery, validateQuery[spec["Query"]], {<||>, {}}];
+    {bodyResult, bodyErrors} =
+      If[hasBody,  validateBody[spec["Body"]],  {Missing[], {}}];
+
+    allErrors = Join[queryErrors, bodyErrors];
+    If[allErrors =!= {},
+      HTTPResponse[422,
+        ExportString[<|"errors" -> allErrors|>, "RawJSON"],
+        <|"Content-Type" -> "application/json"|>],
+      (* Merge path params + coerced query params; body at "Body" key *)
+      mergedParams = Join[pathParams, queryCoerced];
+      If[hasBody, mergedParams = Append[mergedParams, "Body" -> bodyResult]];
+      fn[mergedParams]
+    ]
+  ]
+
 End[]
+
+(* ── MethodDispatch ──────────────────────────────────────────────────────────── *)
+(* Defined in Herald` context (outside Begin/End, inside BeginPackage/EndPackage) *)
 
 MethodDispatch[handlers_Association, pathParams_Association] :=
   Module[{method, handler},
     method  = HTTPRequestData["Method"];
     handler = Lookup[handlers, method, Missing["KeyAbsent", method]];
-    If[MissingQ[handler],
-      HTTPResponse[
-        405,
-        "Method Not Allowed",
-        <|"Content-Type" -> "text/plain",
-          "Allow"        -> StringRiffle[Keys[handlers], ", "]|>
-      ],
-      handler[pathParams]
+    Which[
+      MissingQ[handler],
+        HTTPResponse[405, "Method Not Allowed",
+          <|"Content-Type" -> "text/plain",
+            "Allow"        -> StringRiffle[Keys[handlers], ", "]|>],
+      MatchQ[handler, Endpoint[_Association, _]],
+        Herald`Private`dispatchEndpoint[handler, pathParams],
+      True,
+        handler[pathParams]
     ]
   ]
 

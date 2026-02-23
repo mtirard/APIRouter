@@ -1,6 +1,7 @@
 (* FileScanner.wlt \[LongDash] Unit tests for Herald`Private`FileScanner *)
 
 $HeraldRoot = DirectoryName[$InputFileName] <> "../";
+Get[$HeraldRoot <> "Kernel/Herald.wl"];
 Get[$HeraldRoot <> "Kernel/Errors.wl"];
 Get[$HeraldRoot <> "Kernel/FileScanner.wl"];
 
@@ -70,6 +71,37 @@ Module[{tmpFile = $TemporaryDirectory <> "/herald_test_bad_method.wl"},
     ],
     $Failed,
     TestID -> "LoadHandlerFile-unknown-method"
+  ];
+  DeleteFile[tmpFile]
+]
+
+(* ── LoadHandlerFile: Endpoint handlers ──────────────────────────────────────── *)
+
+(* A valid Endpoint handler should be accepted *)
+Module[{tmpFile = $TemporaryDirectory <> "/herald_test_endpoint_valid.wl"},
+  Export[tmpFile,
+    "<|\"GET\" -> Herald`Endpoint[<||>, Function[HTTPResponse[200, \"\"]]]|>",
+    "String"];
+  VerificationTest[
+    AssociationQ[Herald`Private`LoadHandlerFile[tmpFile]],
+    True,
+    TestID -> "LoadHandlerFile-endpoint-valid"
+  ];
+  DeleteFile[tmpFile]
+]
+
+(* An Endpoint with a non-Association spec should throw *)
+Module[{tmpFile = $TemporaryDirectory <> "/herald_test_endpoint_badspec.wl"},
+  Export[tmpFile,
+    "<|\"GET\" -> Herald`Endpoint[\"notanassoc\", Function[HTTPResponse[200, \"\"]]]|>",
+    "String"];
+  VerificationTest[
+    Quiet[
+      Catch[Herald`Private`LoadHandlerFile[tmpFile], Herald`Private`$HeraldError],
+      {Herald::invalidEndpointSpec}
+    ],
+    $Failed,
+    TestID -> "LoadHandlerFile-endpoint-invalid-spec"
   ];
   DeleteFile[tmpFile]
 ]

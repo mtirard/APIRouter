@@ -83,18 +83,76 @@ curl -X DELETE http://localhost:8080/users/42
 
 A handler file must:
 - Evaluate (via `Get`) to an Association with HTTP method strings as keys
-- Each value must be a `Function[{params}, ...]` or a named function symbol
-- `params` is an Association of path params, already type-coerced
+- Each value must be a `Function[...]`, a named function symbol, or `Endpoint[spec, fn]`
+- Handler receives one Association argument; access fields via named slots: `#id`, `#page`, `#Body`
 - **No top-level side effects** — no assignments, no `f[x_] :=` at file scope
-- Test a handler in isolation: `Get["api/users/[id].wl"]["GET"][<|"id" -> 42|>]`
+- Test a handler in isolation: `Get["api/users/[id].wl"]["GET"][<|"id" -> "42"|>]`
+
+## Endpoint
+
+`Endpoint[spec, fn]` wraps a handler with a validation spec. `spec` is an Association:
+
+```wl
+Endpoint[
+  <|"Query" -> <|queryParamName -> queryParamSpec, ...|>,
+    "Body"  -> bodySpec|>,
+  Function[...]]
+```
+
+Both `"Query"` and `"Body"` are optional. `Endpoint[<||>, fn]` is valid.
+
+**Query param spec forms** (curated vocab + `Restricted`; values are always URL strings):
+```wl
+"Integer"                             (* required *)
+"Integer" -> 1                        (* optional, default 1 *)
+Restricted["Integer", {1, 100}]       (* required, range-restricted *)
+Restricted["String", {{"a", "b"}}]    (* required, enum-restricted *)
+Restricted["Integer", {1,100}] -> 20  (* optional restricted with default *)
+<|"Interpreter" -> "Integer",
+  "Required"    -> False,
+  "Default"     -> 1,
+  "Help"        -> "Page number"|>    (* association form, mirrors APIFunction *)
+```
+
+Coerced query params are merged into the params Association alongside path params.
+
+**Body spec forms** (full `Interpreter`; body is already parsed JSON):
+```wl
+(* Plain Association — extended form, supports per-field Required/Default *)
+<|"name"  -> "String",
+  "email" -> "EmailAddress",
+  "age"   -> <|"Interpreter" -> "Integer", "Required" -> False|>|>
+
+(* Direct Interpreter spec — arbitrary nesting *)
+CompoundElement[<|
+  "name"  -> "String",
+  "tags"  -> RepeatingElement["String"],
+  "addr"  -> CompoundElement[<|"city" -> "String"|>]
+|>]
+```
+
+The validated body is available as `#Body` (PascalCase, reserved slot name).
+
+**Named slot access:**
+```wl
+#id          (* path param "id" *)
+#page        (* coerced query param "page" *)
+#Body        (* validated body association *)
+#Body["name"] (* field within body *)
+```
+
+**Validation errors** return 422 (or 400 for unparseable JSON body) with a list of all errors:
+```json
+{"errors": [{"source": "query", "param": "page", "message": "..."},
+            {"source": "body",  "param": "email", "message": "..."}]}
+```
 
 ## WL Conventions
 
 - Functional style throughout; avoid mutation
-- `Module[{...}, ...]` for local scoping in handlers
 - `HTTPResponse[status, body, headers]` for all responses
-- `ExportString[expr, "RawJSON"]` for JSON bodies (`HTTPResponse` body must be a String, byte array, or byte list; `ExportForm` is a web-framework head that doesn't evaluate in plain kernels); `<|"Content-Type" -> "application/json"|>` in the headers association
-- `ImportString[HTTPRequestData["Body"], "RawJSON"]` to parse JSON request bodies (`"JSON"` returns a List of rules; `"RawJSON"` returns an Association)
+- `ExportString[expr, "RawJSON"]` for JSON bodies; `<|"Content-Type" -> "application/json"|>` in headers
+- For raw body access outside `Endpoint`: `ImportString[HTTPRequestData["Body"], "RawJSON"]`
 - Error handling in build step uses `Throw`/`Catch` with tag `Herald`Private`$HeraldError`
 - All `Message` calls go through `HeraldError` (fatal) or `HeraldWarn` (non-fatal)
 
@@ -108,8 +166,6 @@ See `Kernel/Errors.wl` for the full message registry.
 
 ## Out of Scope (for now)
 
-- Query param validation / type coercion
-- JSON body schema validation
 - OpenAPI spec generation
 - Watch mode
 - 404 vs 405 distinction (currently always 405 for wrong method)

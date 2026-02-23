@@ -75,8 +75,25 @@ LoadHandlerFile[file_String] :=
         If[!MemberQ[$ValidMethods, method],
           HeraldError["unknownMethod", file, method]
         ];
-        If[!MatchQ[handler, _Function | _Symbol | _CompiledFunction],
+        If[!MatchQ[handler, _Function | _Symbol | _CompiledFunction | Herald`Endpoint[_, _]],
           HeraldError["invalidHandlerValue", file, method, handler]
+        ];
+        (* Validate Endpoint spec structure *)
+        If[MatchQ[handler, Herald`Endpoint[_, _]],
+          Module[{spec = handler[[1]]},
+            If[!AssociationQ[spec],
+              HeraldError["invalidEndpointSpec", file, method, spec]
+            ];
+            If[KeyExistsQ[spec, "Query"],
+              If[!AssociationQ[spec["Query"]],
+                HeraldError["invalidQuerySpec", file, method, spec["Query"]]
+              ];
+              (* Warn on reserved param name "Body" *)
+              If[KeyExistsQ[spec["Query"], "Body"],
+                HeraldWarn["reservedParamName", file, "Body", method]
+              ]
+            ]
+          ]
         ]
       ],
       result

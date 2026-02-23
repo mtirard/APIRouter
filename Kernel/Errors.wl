@@ -36,6 +36,18 @@ Herald::sourceNotFound =
 Herald::handlerLoadFailed =
   "Failed to load handler file '`1`': `2`.";
 
+Herald::invalidEndpointSpec =
+  "In '`1`', the Endpoint spec for method '`2`' is not an Association. \
+Got: `3`. Endpoint spec must be <|\"Query\" -> ..., \"Body\" -> ...|>.";
+
+Herald::invalidQuerySpec =
+  "In '`1`', the \"Query\" spec for method '`2`' is not an Association. \
+Got: `3`. \"Query\" must be <|paramName -> paramSpec, ...|>.";
+
+Herald::reservedParamName =
+  "In '`1`', query param '`2`' for method '`3`' uses reserved name \"Body\". \
+Choose a different name to avoid shadowing the body slot.";
+
 (* ── Warnings ────────────────────────────────────────────────────────────────── *)
 
 Herald::emptyHandlers =

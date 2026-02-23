@@ -1,31 +1,28 @@
-(* Handler for /users/{id}
-   params["id"] is a String — add `:Integer` to the path string in routes.wl
-   or the future herald.wl config to get automatic Integer coercion.
-
-   GET    -> fetch user by id
-   PUT    -> update user (body: JSON object)
-   DELETE -> delete user
-*)
+(* api/users/[id].wl — handler for /users/{id}
+   #id is a String by default. To get Integer coercion, use {id:Integer}
+   in the path string of a config-based route. *)
 <|
-  "GET" -> Function[{params},
-    Module[{id = params["id"]},
+
+  "GET" -> Function[
+    HTTPResponse[200,
+      ExportString[<|"id" -> #id, "name" -> "Alice"|>, "RawJSON"],
+      <|"Content-Type" -> "application/json"|>]
+  ],
+
+  "PUT" -> Endpoint[
+    <|"Body" -> <|
+      "name"  -> "String",
+      "email" -> <|"Interpreter" -> "EmailAddress", "Required" -> False|>
+    |>|>,
+    Function[
       HTTPResponse[200,
-        ExportString[<|"id" -> id, "name" -> "Alice"|>, "RawJSON"],
-        <|"Content-Type" -> "application/json"|>
-      ]
+        ExportString[
+          <|"id" -> #id, "name" -> #Body["name"], "updated" -> True|>,
+          "RawJSON"],
+        <|"Content-Type" -> "application/json"|>]
     ]
   ],
 
-  "PUT" -> Function[{params},
-    Module[{id = params["id"], body = ImportString[HTTPRequestData["Body"], "RawJSON"]},
-      HTTPResponse[200,
-        ExportString[<|"id" -> id, "name" -> body["name"], "updated" -> True|>, "RawJSON"],
-        <|"Content-Type" -> "application/json"|>
-      ]
-    ]
-  ],
+  "DELETE" -> Function[HTTPResponse[204, ""]]
 
-  "DELETE" -> Function[{params},
-    HTTPResponse[204, ""]
-  ]
 |>
