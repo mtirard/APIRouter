@@ -8,10 +8,10 @@ See VISION.md for full rationale and design decisions.
 ## Project Structure
 
 ```
+PacletInfo.wl            Paclet manifest
 build.wl                 CLI entry point: source → _router.wl
 Kernel/
   Herald.wl              Runtime library (Herald`MethodDispatch only)
-Sources/
   Errors.wl              Message definitions + HeraldError/HeraldWarn helpers
   FileScanner.wl         File tree → flat IR list
   Compiler.wl            Flat IR list → URLDispatcher WL code string
@@ -54,9 +54,9 @@ curl -X DELETE http://localhost:8080/users/42
 
 ## Architecture
 
-1. **FileScanner** (`Sources/FileScanner.wl`): walks the `api/` tree, finds `index.wl`
+1. **FileScanner** (`Kernel/FileScanner.wl`): walks the `api/` tree, finds `index.wl`
    and `[param].wl` files, evaluates each handler file (`Get`), produces IR
-2. **Compiler** (`Sources/Compiler.wl`): converts flat IR into a URLDispatcher WL code
+2. **Compiler** (`Kernel/Compiler.wl`): converts flat IR into a URLDispatcher WL code
    string, serializing inlined handler Associations via `ToString[..., InputForm]`
 3. **Runtime** (`Kernel/Herald.wl`): `Herald`MethodDispatch` — reads
    `HTTPRequestData["Method"]`, dispatches to the right handler, returns 405 otherwise
@@ -104,7 +104,7 @@ Build-time errors should be specific, actionable, and point to the offending fil
 Prefer failing loudly to silently producing a broken router. The compiler is the last
 line of defence — validate the IR before generating code.
 
-See `Sources/Errors.wl` for the full message registry.
+See `Kernel/Errors.wl` for the full message registry.
 
 ## Out of Scope (for now)
 
@@ -113,5 +113,4 @@ See `Sources/Errors.wl` for the full message registry.
 - OpenAPI spec generation
 - Watch mode
 - 404 vs 405 distinction (currently always 405 for wrong method)
-- Paclet packaging
 - Type annotations in filenames

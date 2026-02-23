@@ -271,13 +271,12 @@ The build step should fail loudly on structural problems and warn on likely mist
 ## Future Work
 
 - **Validation**: Query param type coercion and defaults (modelled on `APIFunction`'s
-  `Interpreter`-based param types); JSON body schema validation
+  `Interpreter`-based param types); JSON body schema validation; path param validation
 - **OpenAPI generation**: Emit OpenAPI spec from the IR; handlers annotate param types
   and descriptions as metadata
 - **Catch-all routes**: `[...slug].wl` matching the remainder of the path
 - **Proper 404 vs 405**: 404 if no route matches at all; 405 if route matches but method
   doesn't (requires checking all routes before returning 404)
-- **Paclet**: Package Herald as a proper WL paclet once the design is validated
 - **Watch mode**: Rebuild on file changes (trivial `fswatch` wrapper)
 - **Type annotations in filenames**: Explore an alternative separator (not `:`) for
   declaring param types directly in filenames for file-based routing

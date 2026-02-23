@@ -31,15 +31,15 @@ $ValidTypes = {"String", "Integer", "Number", "Boolean", "UUID"};
 *)
 ParsePathString[path_String] :=
   Module[{segments},
-    segments = Select[StringSplit[path, "/"], # =!= "" &];
+    segments = StringCases[path, Except["/"]..];
     Map[
       Function[seg,
         Which[
           (* {param:Type} *)
           StringMatchQ[seg,
-            RegularExpression["^\\{[a-zA-Z][a-zA-Z0-9]*:[a-zA-Z]+\\}$"]],
+            "{" ~~ LetterCharacter ~~ (LetterCharacter | DigitCharacter)... ~~ ":" ~~ LetterCharacter.. ~~ "}"],
             Module[{m = First@StringCases[seg,
-                RegularExpression["^\\{([a-zA-Z][a-zA-Z0-9]*):([a-zA-Z]+)\\}$"] -> {"$1","$2"}]},
+                "{" ~~ pname:(LetterCharacter ~~ (LetterCharacter | DigitCharacter)...) ~~ ":" ~~ ptype:LetterCharacter.. ~~ "}" :> {pname, ptype}]},
               If[!MemberQ[$ValidTypes, m[[2]]],
                 HeraldError["invalidType", m[[2]], seg]
               ];
@@ -47,7 +47,7 @@ ParsePathString[path_String] :=
             ],
           (* {param} — no type, defaults to String *)
           StringMatchQ[seg,
-            RegularExpression["^\\{[a-zA-Z][a-zA-Z0-9]*\\}$"]],
+            "{" ~~ LetterCharacter ~~ (LetterCharacter | DigitCharacter)... ~~ "}"],
             {"dynamic",
               StringTake[seg, {2, -2}],  (* strip { } *)
               "String"},

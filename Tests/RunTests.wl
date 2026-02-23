@@ -3,9 +3,9 @@
 
 $HeraldRoot = DirectoryName[$InputFileName] <> "../";
 
-Get[$HeraldRoot <> "Sources/Errors.wl"];
-Get[$HeraldRoot <> "Sources/FileScanner.wl"];
-Get[$HeraldRoot <> "Sources/Compiler.wl"];
+Get[$HeraldRoot <> "Kernel/Errors.wl"];
+Get[$HeraldRoot <> "Kernel/FileScanner.wl"];
+Get[$HeraldRoot <> "Kernel/Compiler.wl"];
 
 Needs["MUnit`"]  (* Wolfram's unit testing framework *)
 

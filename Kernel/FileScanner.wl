@@ -34,7 +34,7 @@ ParseFileName[fileName_String] :=
     Which[
       base === "index",
         "index",
-      StringMatchQ[base, RegularExpression["^\\[[a-zA-Z][a-zA-Z0-9]*\\]$"]],
+      StringMatchQ[base, "[" ~~ LetterCharacter ~~ (LetterCharacter | DigitCharacter)... ~~ "]"],
         {"dynamic", StringTake[base, {2, -2}]},  (* strip [ ] *)
       True,
         {"literal", base}
@@ -43,7 +43,7 @@ ParseFileName[fileName_String] :=
 
 ParseDirName[dirName_String] :=
   Which[
-    StringMatchQ[dirName, RegularExpression["^\\[[a-zA-Z][a-zA-Z0-9]*\\]$"]],
+    StringMatchQ[dirName, "[" ~~ LetterCharacter ~~ (LetterCharacter | DigitCharacter)... ~~ "]"],
       {"dynamic", StringTake[dirName, {2, -2}]},
     True,
       {"literal", dirName}
@@ -121,9 +121,9 @@ ScanDirectory[rootDir_String, currentDir_String, pathPrefix_String] :=
     (* Partition .wl files *)
     indexFile    = SelectFirst[wlFiles, FileNameTake[#] === "index.wl" &, None];
     dynamicFiles = Select[wlFiles,
-      StringMatchQ[FileNameTake[#], RegularExpression["^\\[.*\\]\\.wl$"]] &];
+      StringMatchQ[FileNameTake[#], "[" ~~ __ ~~ "].wl"] &];
     literalFiles = Select[wlFiles,
-      !StringMatchQ[FileNameTake[#], RegularExpression["^\\[.*\\]\\.wl$"]] &&
+      !StringMatchQ[FileNameTake[#], "[" ~~ __ ~~ "].wl"] &&
       FileNameTake[#] =!= "index.wl" &];
 
     (* Error: multiple dynamic files at this level *)
@@ -166,9 +166,9 @@ ScanDirectory[rootDir_String, currentDir_String, pathPrefix_String] :=
 
     (* Partition subdirectories *)
     dynamicDirs = Select[subdirs,
-      StringMatchQ[FileNameTake[#], RegularExpression["^\\[.*\\]$"]] &];
+      StringMatchQ[FileNameTake[#], "[" ~~ __ ~~ "]"] &];
     literalDirs = Select[subdirs,
-      !StringMatchQ[FileNameTake[#], RegularExpression["^\\[.*\\]$"]] &];
+      !StringMatchQ[FileNameTake[#], "[" ~~ __ ~~ "]"] &];
 
     (* Error: multiple dynamic directories at this level *)
     If[Length[dynamicDirs] > 1,

@@ -1,8 +1,8 @@
 (* FileScanner.wlt \[LongDash] Unit tests for Herald`Private`FileScanner *)
 
 $HeraldRoot = DirectoryName[$InputFileName] <> "../";
-Get[$HeraldRoot <> "Sources/Errors.wl"];
-Get[$HeraldRoot <> "Sources/FileScanner.wl"];
+Get[$HeraldRoot <> "Kernel/Errors.wl"];
+Get[$HeraldRoot <> "Kernel/FileScanner.wl"];
 
 (* ── ParseFileName ───────────────────────────────────────────────────────────── *)
 
