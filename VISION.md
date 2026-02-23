@@ -15,12 +15,24 @@ proper.
 
 ## Architecture
 
-```
-Source                       Build Step                Runtime
-────────────────────         ──────────────────────    ─────────────────────────
-File tree   ─┐                                         Herald`MethodDispatch
-              ├──► IR ──► URLDispatcher expr ──────►   (tiny WL runtime, loaded
-routes.wl   ─┘             written to _router.wl       once at startup)
+```mermaid
+flowchart LR
+    subgraph Source
+        FT[File tree]
+        RW[routes.wl]
+    end
+    subgraph Build["Build Step"]
+        %% IR[IR]
+
+        UD["URLDispatcher expr(_router.wl)"]
+    end
+    subgraph Runtime
+        MD["Herald\`MethodDispatch(loaded once at startup)"]
+    end
+    FT --> IR
+    RW --> IR
+    IR --> UD
+    UD --> MD
 ```
 
 The build step is a pure WL transformation: source → self-contained URLDispatcher
@@ -41,6 +53,7 @@ api/
 ```
 
 Rules:
+
 - `index.wl` → route for the containing directory path
 - `[param].wl` → wildcard segment, captures the URL segment as `param` (string)
 - A directory `[param]/` scopes sub-routes under that captured segment
@@ -90,14 +103,14 @@ A flat list of `Route` expressions — one form only:
 
 A curated set mapping to both WL string patterns and OpenAPI primitive types:
 
-| Annotation   | WL match pattern              | Coercion         | OpenAPI type             |
-|--------------|-------------------------------|------------------|--------------------------|
-| *(omitted)*  | `Except["/"]..`               | identity (string)| `string`                 |
-| `String`     | `Except["/"]..`               | identity         | `string`                 |
-| `Integer`    | `DigitCharacter..`            | `FromDigits`     | `integer`                |
-| `Number`     | `(DigitCharacter\|"."\|"-")..`| `ToExpression`   | `number`                 |
-| `Boolean`    | `"true"\|"false"`             | `# === "true" &` | `boolean`                |
-| `UUID`       | `(HexadecimalCharacter\|"-")..`| identity        | `string` + `format: uuid`|
+| Annotation  | WL match pattern                | Coercion          | OpenAPI type              |
+| ----------- | ------------------------------- | ----------------- | ------------------------- |
+| _(omitted)_ | `Except["/"]..`                 | identity (string) | `string`                  |
+| `String`    | `Except["/"]..`                 | identity          | `string`                  |
+| `Integer`   | `DigitCharacter..`              | `FromDigits`      | `integer`                 |
+| `Number`    | `(DigitCharacter\|"."\|"-")..`  | `ToExpression`    | `number`                  |
+| `Boolean`   | `"true"\|"false"`               | `# === "true" &`  | `boolean`                 |
+| `UUID`      | `(HexadecimalCharacter\|"-")..` | identity          | `string` + `format: uuid` |
 
 Type annotation goes in the path string: `{id:Integer}`. Not in the filename.
 
@@ -138,6 +151,7 @@ URLDispatcher[{
 ```
 
 Notes:
+
 - `StartOfString` / `EndOfString` required for exact matching (URLDispatcher default is
   prefix-match — a subtle footgun documented in the URLDispatcher reference)
 - `Except["/"]..` matches one or more non-slash characters (one URL segment)
@@ -188,11 +202,13 @@ Each function accepts a single `params` Association of path parameters.
 
 `params` contains **only path parameters**, already coerced to their declared types.
 Everything else uses `HTTPRequestData`:
+
 - `HTTPRequestData["Query"]` — query params as `{"key" -> "value", ...}`
 - `HTTPRequestData["Body"]` — raw request body string
 - `HTTPRequestData["FormRules"]` — form data
 
 **Constraints on handler files:**
+
 - Must evaluate to an Association — anything else is a build-time error
 - Keys must be valid HTTP method strings — unknown methods are a build-time error
 - Should be **pure expressions** with no top-level side effects (no `x = ...` or
@@ -239,6 +255,7 @@ The same `index.wl` + `_router.wl` pair works with WWE/Tomcat in production.
 The build step should fail loudly on structural problems and warn on likely mistakes:
 
 **Errors (abort build):**
+
 - Multiple dynamic segments at the same path level
 - Handler file does not evaluate to an Association
 - Unknown HTTP method key in handler Association
@@ -246,6 +263,7 @@ The build step should fail loudly on structural problems and warn on likely mist
 - Conflicting routes (two paths matching the same URL pattern)
 
 **Warnings (build continues):**
+
 - Handler Association is empty (no methods defined)
 - Route defines `HEAD` but not `GET`
 - Handler file has no `DELETE` for a resource that has `GET`
