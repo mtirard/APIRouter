@@ -11,7 +11,7 @@ See VISION.md for full rationale and design decisions.
 PacletInfo.wl            Paclet manifest
 build.wl                 CLI entry point: source → _router.wl
 Kernel/
-  Herald.wl              Runtime library (Herald`MethodDispatch only)
+  Herald.wl              Runtime library (``Herald`MethodDispatch`` only)
   Errors.wl              Message definitions + HeraldError/HeraldWarn helpers
   FileScanner.wl         File tree → flat IR list
   Compiler.wl            Flat IR list → URLDispatcher WL code string
@@ -29,16 +29,19 @@ examples/
 ## How to Run
 
 Build router from file tree:
+
 ```bash
 wolframscript -file build.wl -- examples/simple-api/api/ examples/simple-api/_router.wl
 ```
 
 Run all tests:
+
 ```bash
 wolframscript -file Tests/RunTests.wl
 ```
 
 Serve locally (run in a WL session):
+
 ```wl
 PacletInstall["Wolfram/WebServer"]
 Needs["Wolfram`WebServer`"]
@@ -46,6 +49,7 @@ WebServer`StartWebServer["DocumentRoot" -> "examples/simple-api", "Port" -> 8080
 ```
 
 Test manually:
+
 ```bash
 curl http://localhost:8080/users
 curl http://localhost:8080/users/42
@@ -58,7 +62,7 @@ curl -X DELETE http://localhost:8080/users/42
    and `[param].wl` files, evaluates each handler file (`Get`), produces IR
 2. **Compiler** (`Kernel/Compiler.wl`): converts flat IR into a URLDispatcher WL code
    string, serializing inlined handler Associations via `ToString[..., InputForm]`
-3. **Runtime** (`Kernel/Herald.wl`): `Herald`MethodDispatch` — reads
+3. **Runtime** (`Kernel/Herald.wl`): ``Herald`MethodDispatch`` — reads
    `HTTPRequestData["Method"]`, dispatches to the right handler, returns 405 otherwise
 
 ## Key Decisions — Do Not Revisit
@@ -77,11 +81,12 @@ curl -X DELETE http://localhost:8080/users/42
 - Pattern variable names in generated code match param names directly (e.g. `id`, `postId`)
 - Flat IR — not nested
 - One handler file per route; method dispatch by Association key
-- Generated URLDispatcher depends only on `Herald`MethodDispatch` at runtime
+- Generated URLDispatcher depends only on ``Herald`MethodDispatch`` at runtime
 
 ## Handler File Contract
 
 A handler file must:
+
 - Evaluate (via `Get`) to an Association with HTTP method strings as keys
 - Each value must be a `Function[...]`, a named function symbol, or `Endpoint[spec, fn]`
 - Handler receives one Association argument; access fields via named slots: `#id`, `#page`, `#Body`
@@ -102,6 +107,7 @@ Endpoint[
 Both `"Query"` and `"Body"` are optional. `Endpoint[<||>, fn]` is valid.
 
 **Query param spec forms** (curated vocab + `Restricted`; values are always URL strings):
+
 ```wl
 "Integer"                             (* required *)
 "Integer" -> 1                        (* optional, default 1 *)
@@ -117,6 +123,7 @@ Restricted["Integer", {1,100}] -> 20  (* optional restricted with default *)
 Coerced query params are merged into the params Association alongside path params.
 
 **Body spec forms** (full `Interpreter`; body is already parsed JSON):
+
 ```wl
 (* Plain Association — extended form, supports per-field Required/Default *)
 <|"name"  -> "String",
@@ -134,6 +141,7 @@ CompoundElement[<|
 The validated body is available as `#Body` (PascalCase, reserved slot name).
 
 **Named slot access:**
+
 ```wl
 #id          (* path param "id" *)
 #page        (* coerced query param "page" *)
@@ -142,9 +150,14 @@ The validated body is available as `#Body` (PascalCase, reserved slot name).
 ```
 
 **Validation errors** return 422 (or 400 for unparseable JSON body) with a list of all errors:
+
 ```json
-{"errors": [{"source": "query", "param": "page", "message": "..."},
-            {"source": "body",  "param": "email", "message": "..."}]}
+{
+	"errors": [
+		{ "source": "query", "param": "page", "message": "..." },
+		{ "source": "body", "param": "email", "message": "..." }
+	]
+}
 ```
 
 ## WL Conventions
@@ -153,7 +166,7 @@ The validated body is available as `#Body` (PascalCase, reserved slot name).
 - `HTTPResponse[status, body, headers]` for all responses
 - `ExportString[expr, "RawJSON"]` for JSON bodies; `<|"Content-Type" -> "application/json"|>` in headers
 - For raw body access outside `Endpoint`: `ImportString[HTTPRequestData["Body"], "RawJSON"]`
-- Error handling in build step uses `Throw`/`Catch` with tag `Herald`Private`$HeraldError`
+- Error handling in build step uses `Throw`/`Catch` with tag ``Herald`Private`$HeraldError``
 - All `Message` calls go through `HeraldError` (fatal) or `HeraldWarn` (non-fatal)
 
 ## Errors and Warnings Philosophy

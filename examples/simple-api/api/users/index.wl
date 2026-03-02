@@ -1,4 +1,4 @@
-(* api/users/index.wl — handler for GET /users and POST /users *)
+(* api/users/index.wl - handler for GET /users and POST /users *)
 <|
 
   "GET" -> Endpoint[

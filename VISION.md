@@ -22,8 +22,7 @@ flowchart LR
         RW[routes.wl]
     end
     subgraph Build["Build Step"]
-        %% IR[IR]
-
+        IR[IR]
         UD["URLDispatcher expr(_router.wl)"]
     end
     subgraph Runtime
@@ -161,7 +160,7 @@ Notes:
 
 ## Runtime: Herald`MethodDispatch
 
-`Herald`MethodDispatch[handlers, pathParams]` is the only runtime component:
+``Herald`MethodDispatch[handlers, pathParams]`` is the only runtime component:
 
 1. Reads `HTTPRequestData["Method"]`
 2. Looks up the handler for that method

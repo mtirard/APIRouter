@@ -1,4 +1,4 @@
-(* api/users/[id].wl — handler for /users/{id}
+(* api/users/[id].wl - handler for /users/{id}
    #id is a String by default. To get Integer coercion, use {id:Integer}
    in the path string of a config-based route. *)
 <|

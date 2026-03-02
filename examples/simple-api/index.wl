@@ -10,5 +10,5 @@ $HeraldRoot = DirectoryName[$InputFileName];
 (* Load Herald runtime *)
 Get[$HeraldRoot <> "../../Kernel/Herald.wl"];
 
-(* Load generated router — produced by build.wl *)
+(* Load generated router - produced by build.wl *)
 Get[$HeraldRoot <> "_router.wl"]

@@ -1,4 +1,4 @@
-(* Compiler.wl — Compiles the Herald IR into a URLDispatcher WL code string.
+(* Compiler.wl - Compiles the Herald IR into a URLDispatcher WL code string.
 
    Input:  flat list of Route[pathString, handlersAssociation]
    Output: a string of valid WL code, written to _router.wl
@@ -45,7 +45,7 @@ ParsePathString[path_String] :=
               ];
               {"dynamic", m[[1]], m[[2]]}
             ],
-          (* {param} — no type, defaults to String *)
+          (* {param} - no type, defaults to String *)
           StringMatchQ[seg,
             "{" ~~ LetterCharacter ~~ (LetterCharacter | DigitCharacter)... ~~ "}"],
             {"dynamic",

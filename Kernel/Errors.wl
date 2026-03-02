@@ -1,4 +1,4 @@
-(* Errors.wl — Error and warning message definitions for the Herald build step.
+(* Errors.wl - Error and warning message definitions for the Herald build step.
 
    Fatal errors abort the build via HeraldError[tag, args...].
    Warnings emit a message but let the build continue via HeraldWarn[tag, args...].

@@ -1,4 +1,4 @@
-(* Herald.wl — Runtime library
+(* Herald.wl - Runtime library
    Loaded at startup by the API entry point (index.wl).
    Provides Herald`MethodDispatch and Herald`Endpoint.
 *)
@@ -112,7 +112,7 @@ validateQuery[querySpec_Association] :=
 validateBody[bodySpec_] :=
   Module[{rawBody = HTTPRequestData["Body"], parsed},
 
-    (* Parse JSON — empty body is treated as an empty association *)
+    (* Parse JSON - empty body is treated as an empty association *)
     parsed = If[rawBody === "" || rawBody === None,
       <||>,
       Module[{p = Quiet[Check[ImportString[rawBody, "RawJSON"], $Failed]]},
@@ -154,7 +154,7 @@ validateBody[bodySpec_] :=
                   val === Missing["NoInput"] && hasDefault,
                     AssociateTo[finalBody, field -> default],
                   val === Missing["NoInput"],
-                    Null,  (* optional, absent — omit from finalBody *)
+                    Null,  (* optional, absent - omit from finalBody *)
                   True,
                     AssociateTo[finalBody, field -> val]
                 ]

@@ -1,4 +1,4 @@
-(* FileScanner.wl — Scans a file tree and produces the Herald IR.
+(* FileScanner.wl - Scans a file tree and produces the Herald IR.
 
    Output: a flat list of Route[pathString, handlersAssociation] expressions.
 
