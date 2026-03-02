@@ -6,7 +6,7 @@
    All messages are on the Herald symbol so they appear as Herald::tag in output.
 *)
 
-(* ── Fatal errors ────────────────────────────────────────────────────────────── *)
+(* -- Fatal errors -------------------------------------------------------------- *)
 
 Herald::ambiguousDynamic =
   "Multiple dynamic segments '`1`' and '`2`' found at the same path level in `3`. \
@@ -48,7 +48,7 @@ Herald::reservedParamName =
   "In '`1`', query param '`2`' for method '`3`' uses reserved name \"Body\". \
 Choose a different name to avoid shadowing the body slot.";
 
-(* ── Warnings ────────────────────────────────────────────────────────────────── *)
+(* -- Warnings ------------------------------------------------------------------ *)
 
 Herald::emptyHandlers =
   "Handler file '`1`' evaluated to an empty Association. No HTTP methods are defined.";
@@ -60,7 +60,7 @@ Herald::missingDelete =
   "Route '`1`' defines GET but not DELETE. If this resource supports deletion, add a DELETE handler.";
 
 
-(* ── Helpers ─────────────────────────────────────────────────────────────────── *)
+(* -- Helpers ------------------------------------------------------------------- *)
 
 (* Fatal: emit message and abort build via Throw *)
 Herald`Private`HeraldError[tag_String, args___] := (

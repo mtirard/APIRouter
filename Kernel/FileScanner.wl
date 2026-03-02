@@ -18,7 +18,7 @@ Begin["Herald`Private`"]
 $ValidMethods = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"};
 $ValidTypes   = {"String", "Integer", "Number", "Boolean", "UUID"};
 
-(* ── Filename parsing ────────────────────────────────────────────────────────── *)
+(* -- Filename parsing ---------------------------------------------------------- *)
 
 (* ParseFileName["index.wl"]        -> "index"
    ParseFileName["users.wl"]        -> {"literal", "users"}
@@ -49,7 +49,7 @@ ParseDirName[dirName_String] :=
       {"literal", dirName}
   ]
 
-(* ── Handler file loading ────────────────────────────────────────────────────── *)
+(* -- Handler file loading ------------------------------------------------------ *)
 
 (* Load a handler .wl file and validate its return value.
    Returns the handlers Association, or throws HeraldError. *)
@@ -107,7 +107,7 @@ LoadHandlerFile[file_String] :=
     result
   ]
 
-(* ── Directory scanning ──────────────────────────────────────────────────────── *)
+(* -- Directory scanning -------------------------------------------------------- *)
 
 (* Top-level entry point *)
 ScanDirectory[rootDir_String] :=
@@ -151,7 +151,7 @@ ScanDirectory[rootDir_String, currentDir_String, pathPrefix_String] :=
         currentDir]
     ];
 
-    (* index.wl → route for the directory path itself *)
+    (* index.wl -> route for the directory path itself *)
     If[indexFile =!= None,
       AppendTo[routes,
         Route[
@@ -161,7 +161,7 @@ ScanDirectory[rootDir_String, currentDir_String, pathPrefix_String] :=
       ]
     ];
 
-    (* [param].wl → dynamic route *)
+    (* [param].wl -> dynamic route *)
     If[Length[dynamicFiles] === 1,
       Module[{parsed = ParseFileName[FileNameTake[dynamicFiles[[1]]]], seg},
         seg = "{" <> parsed[[2]] <> "}";
@@ -171,7 +171,7 @@ ScanDirectory[rootDir_String, currentDir_String, pathPrefix_String] :=
       ]
     ];
 
-    (* literal.wl → static route *)
+    (* literal.wl -> static route *)
     routes = Join[routes, Map[
       Function[f,
         Module[{parsed = ParseFileName[FileNameTake[f]]},

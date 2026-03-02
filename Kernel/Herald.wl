@@ -24,7 +24,7 @@ Begin["`Private`"]
 
 $ValidMethods = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"};
 
-(* ── Query param spec normalisation ─────────────────────────────────────────── *)
+(* -- Query param spec normalisation ------------------------------------------- *)
 
 (* Normalise a single query param spec to a canonical Association.
    Accepted forms:
@@ -39,7 +39,7 @@ normaliseQuerySpec[Rule[type_, default_]] :=
 normaliseQuerySpec[type_] :=
   <|"Interpreter" -> type, "Required" -> True|>
 
-(* ── Body field spec normalisation ──────────────────────────────────────────── *)
+(* -- Body field spec normalisation -------------------------------------------- *)
 
 (* Normalise a body field spec to {interpSpec, required, hasDefault, default}.
    Accepted forms:
@@ -55,7 +55,7 @@ normaliseBodyFieldSpec[assoc_Association] :=
 normaliseBodyFieldSpec[spec_] :=
   {spec, True, False, None}
 
-(* ── Query validation ────────────────────────────────────────────────────────── *)
+(* -- Query validation ---------------------------------------------------------- *)
 
 (* Validate and coerce all declared query params from the current request.
    Returns {coercedAssociation, errorList}. *)
@@ -96,7 +96,7 @@ validateQuery[querySpec_Association] :=
     {coerced, errors}
   ]
 
-(* ── Body validation ─────────────────────────────────────────────────────────── *)
+(* -- Body validation ----------------------------------------------------------- *)
 
 (* Validate and coerce the JSON request body against bodySpec.
    Returns {coercedBody, errorList}.
@@ -127,7 +127,7 @@ validateBody[bodySpec_] :=
 
     Which[
 
-      (* ── Extended Association form ──────────────────────────────────────────
+      (* -- Extended Association form ------------------------------------------
          Each field value is either a direct Interpreter spec or an Association
          with "Interpreter", "Required", "Default" keys (mirrors APIFunction).
          Interpreter[CompoundElement[...]] returns a partial result where each
@@ -165,7 +165,7 @@ validateBody[bodySpec_] :=
           If[errors =!= {}, {Missing[], errors}, {finalBody, {}}]
         ],
 
-      (* ── Direct Interpreter spec ────────────────────────────────────────────
+      (* -- Direct Interpreter spec --------------------------------------------
          CompoundElement, RepeatingElement, type string, etc.
          Applied as-is; a Failure yields a single error. *)
       True,
@@ -180,7 +180,7 @@ validateBody[bodySpec_] :=
     ]
   ]
 
-(* ── Endpoint dispatch ───────────────────────────────────────────────────────── *)
+(* -- Endpoint dispatch --------------------------------------------------------- *)
 
 dispatchEndpoint[Endpoint[spec_Association, fn_], pathParams_Association] :=
   Module[{hasQuery = KeyExistsQ[spec, "Query"],
@@ -206,7 +206,7 @@ dispatchEndpoint[Endpoint[spec_Association, fn_], pathParams_Association] :=
 
 End[]
 
-(* ── MethodDispatch ──────────────────────────────────────────────────────────── *)
+(* -- MethodDispatch ------------------------------------------------------------ *)
 (* Defined in Herald` context (outside Begin/End, inside BeginPackage/EndPackage) *)
 
 MethodDispatch[handlers_Association, pathParams_Association] :=

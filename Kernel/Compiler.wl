@@ -18,7 +18,7 @@ Begin["Herald`Private`"]
 
 $ValidTypes = {"String", "Integer", "Number", "Boolean", "UUID"};
 
-(* ── Path string parsing ─────────────────────────────────────────────────────── *)
+(* -- Path string parsing ------------------------------------------------------- *)
 
 (* Parse a path string into a list of segment descriptors.
    Each segment is one of:
@@ -60,7 +60,7 @@ ParsePathString[path_String] :=
     ]
   ]
 
-(* ── Pattern generation ──────────────────────────────────────────────────────── *)
+(* -- Pattern generation -------------------------------------------------------- *)
 
 (* The WL StringExpression pattern for one dynamic segment.
    This is a named pattern: "id:DigitCharacter.." etc.
@@ -97,7 +97,7 @@ PathToLHS[segments_List] :=
     "StartOfString ~~ " <> StringRiffle[parts, " ~~ "] <> " ~~ EndOfString"
   ]
 
-(* ── Param coercion ──────────────────────────────────────────────────────────── *)
+(* -- Param coercion ------------------------------------------------------------ *)
 
 (* The RHS expression that coerces a matched pattern variable to its WL type.
    For the params Association in the generated rule. *)
@@ -123,7 +123,7 @@ PathToParams[segments_List] :=
     ]
   ]
 
-(* ── Route compilation ───────────────────────────────────────────────────────── *)
+(* -- Route compilation --------------------------------------------------------- *)
 
 (* Compile one Route into a URLDispatcher rule string. *)
 CompileRoute[Route[path_String, handlers_Association]] :=
@@ -139,7 +139,7 @@ CompileRoute[Route[path_String, handlers_Association]] :=
       handlersCode <> ",\n      " <> params <> "\n    ]"
   ]
 
-(* ── Full URLDispatcher generation ──────────────────────────────────────────── *)
+(* -- Full URLDispatcher generation -------------------------------------------- *)
 
 (* Compile the full IR list into the _router.wl file content string. *)
 CompileRoutes[routes_List, sourceDir_String] :=

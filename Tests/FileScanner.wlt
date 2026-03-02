@@ -5,7 +5,7 @@ Get[$HeraldRoot <> "Kernel/Herald.wl"];
 Get[$HeraldRoot <> "Kernel/Errors.wl"];
 Get[$HeraldRoot <> "Kernel/FileScanner.wl"];
 
-(* ── ParseFileName ───────────────────────────────────────────────────────────── *)
+(* -- ParseFileName ------------------------------------------------------------- *)
 
 VerificationTest[
   Herald`Private`ParseFileName["index.wl"],
@@ -31,7 +31,7 @@ VerificationTest[
   TestID -> "ParseFileName-dynamic-camel"
 ]
 
-(* ── ParseDirName ────────────────────────────────────────────────────────────── *)
+(* -- ParseDirName -------------------------------------------------------------- *)
 
 VerificationTest[
   Herald`Private`ParseDirName["[id]"],
@@ -45,7 +45,7 @@ VerificationTest[
   TestID -> "ParseDirName-literal"
 ]
 
-(* ── LoadHandlerFile: invalid return value ───────────────────────────────────── *)
+(* -- LoadHandlerFile: invalid return value ------------------------------------- *)
 
 (* A file that returns a non-Association should throw *)
 Module[{tmpFile = $TemporaryDirectory <> "/herald_test_bad_handler.wl"},
@@ -75,7 +75,7 @@ Module[{tmpFile = $TemporaryDirectory <> "/herald_test_bad_method.wl"},
   DeleteFile[tmpFile]
 ]
 
-(* ── LoadHandlerFile: Endpoint handlers ──────────────────────────────────────── *)
+(* -- LoadHandlerFile: Endpoint handlers ---------------------------------------- *)
 
 (* A valid Endpoint handler should be accepted *)
 Module[{tmpFile = $TemporaryDirectory <> "/herald_test_endpoint_valid.wl"},
@@ -106,7 +106,7 @@ Module[{tmpFile = $TemporaryDirectory <> "/herald_test_endpoint_badspec.wl"},
   DeleteFile[tmpFile]
 ]
 
-(* ── ScanDirectory: ambiguous dynamic files ──────────────────────────────────── *)
+(* -- ScanDirectory: ambiguous dynamic files ------------------------------------ *)
 
 Module[{tmpDir = $TemporaryDirectory <> "/herald_test_ambiguous/"},
   CreateDirectory[tmpDir];
@@ -123,7 +123,7 @@ Module[{tmpDir = $TemporaryDirectory <> "/herald_test_ambiguous/"},
   DeleteDirectory[tmpDir, DeleteContents -> True]
 ]
 
-(* ── ScanDirectory: happy path ───────────────────────────────────────────────── *)
+(* -- ScanDirectory: happy path ------------------------------------------------- *)
 
 Module[{tmpDir = $TemporaryDirectory <> "/herald_test_happy/"},
   CreateDirectory[tmpDir];

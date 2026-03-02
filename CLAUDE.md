@@ -9,12 +9,12 @@ See VISION.md for full rationale and design decisions.
 
 ```
 PacletInfo.wl            Paclet manifest
-build.wl                 CLI entry point: source → _router.wl
+build.wl                 CLI entry point: source -> _router.wl
 Kernel/
   Herald.wl              Runtime library (``Herald`MethodDispatch`` only)
   Errors.wl              Message definitions + HeraldError/HeraldWarn helpers
-  FileScanner.wl         File tree → flat IR list
-  Compiler.wl            Flat IR list → URLDispatcher WL code string
+  FileScanner.wl         File tree -> flat IR list
+  Compiler.wl            Flat IR list -> URLDispatcher WL code string
 Tests/
   RunTests.wl            Test runner
   FileScanner.wlt        Unit tests for FileScanner
@@ -77,7 +77,7 @@ curl -X DELETE http://localhost:8080/users/42
 - Type vocabulary: String (default), Integer, Number, Boolean, UUID — curated enum,
   not full `Interpreter` forms
 - `StartOfString` / `EndOfString` on every generated pattern (URLDispatcher is
-  prefix-match by default — this is the most common URLDispatcher footgun)
+  prefix-match by default — this is the most common URLDispatcher foot gun)
 - Pattern variable names in generated code match param names directly (e.g. `id`, `postId`)
 - Flat IR — not nested
 - One handler file per route; method dispatch by Association key
@@ -149,7 +149,7 @@ The validated body is available as `#Body` (PascalCase, reserved slot name).
 #Body["name"] (* field within body *)
 ```
 
-**Validation errors** return 422 (or 400 for unparseable JSON body) with a list of all errors:
+**Validation errors** return 422 (or 400 for unparsable JSON body) with a list of all errors:
 
 ```json
 {

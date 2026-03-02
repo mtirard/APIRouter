@@ -5,7 +5,7 @@ Get[$HeraldRoot <> "Kernel/Herald.wl"];
 Get[$HeraldRoot <> "Kernel/Errors.wl"];
 Get[$HeraldRoot <> "Kernel/Compiler.wl"];
 
-(* ── ParsePathString ─────────────────────────────────────────────────────────── *)
+(* -- ParsePathString ----------------------------------------------------------- *)
 
 VerificationTest[
   Herald`Private`ParsePathString["/users"],
@@ -44,7 +44,7 @@ VerificationTest[
   TestID -> "ParsePathString-unknown-type"
 ]
 
-(* ── PathToLHS ───────────────────────────────────────────────────────────────── *)
+(* -- PathToLHS ----------------------------------------------------------------- *)
 
 VerificationTest[
   Herald`Private`PathToLHS[{{"literal", "users"}}],
@@ -66,7 +66,7 @@ VerificationTest[
   TestID -> "PathToLHS-nested"
 ]
 
-(* ── PathToParams ────────────────────────────────────────────────────────────── *)
+(* -- PathToParams -------------------------------------------------------------- *)
 
 VerificationTest[
   Herald`Private`PathToParams[{{"literal", "users"}}],

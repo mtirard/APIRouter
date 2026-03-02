@@ -34,7 +34,7 @@ flowchart LR
     UD --> MD
 ```
 
-The build step is a pure WL transformation: source → self-contained URLDispatcher
+The build step is a pure WL transformation: source -> self-contained URLDispatcher
 expression. Handler files are evaluated **at build time**; their output is inlined into
 the generated router. Nothing touches the filesystem at request time.
 
@@ -43,18 +43,18 @@ the generated router. Nothing touches the filesystem at request time.
 ```
 api/
   users/
-    index.wl              →  /users
-    [id].wl               →  /users/{id}
+    index.wl              ->  /users
+    [id].wl               ->  /users/{id}
     [id]/
       posts/
-        index.wl          →  /users/{id}/posts
-        [postId].wl       →  /users/{id}/posts/{postId}
+        index.wl          ->  /users/{id}/posts
+        [postId].wl       ->  /users/{id}/posts/{postId}
 ```
 
 Rules:
 
-- `index.wl` → route for the containing directory path
-- `[param].wl` → wildcard segment, captures the URL segment as `param` (string)
+- `index.wl` -> route for the containing directory path
+- `[param].wl` -> wildcard segment, captures the URL segment as `param` (string)
 - A directory `[param]/` scopes sub-routes under that captured segment
 - Literal file/directory names match exactly
 - At most **one** dynamic segment per path level — two dynamic files/dirs at the same
@@ -152,7 +152,7 @@ URLDispatcher[{
 Notes:
 
 - `StartOfString` / `EndOfString` required for exact matching (URLDispatcher default is
-  prefix-match — a subtle footgun documented in the URLDispatcher reference)
+  prefix-match — a subtle foot gun documented in the URLDispatcher reference)
 - `Except["/"]..` matches one or more non-slash characters (one URL segment)
 - Pattern-bound variables (`id`, `postId`) are naturally available in the `:>` RHS via
   WL's RuleDelayed pattern matching — no special machinery needed
