@@ -166,7 +166,7 @@ dynamicUses[entry_Association] :=
         "Name"   -> name,
         "Path"   -> entry["Path"]|>]
 
-ambiguousFailures[entries_List] :=
+ambiguousNameFailures[entries_List] :=
   Join @@ Map[
     Function[uses,
       With[{ref = First[uses]},
@@ -175,6 +175,36 @@ ambiguousFailures[entries_List] :=
             {#Path, #Name, ref["Path"], ref["Name"]}] & /@
           DeleteDuplicatesBy[Select[uses, #Name =!= ref["Name"] &], #Name &]]],
     Values[GroupBy[Join @@ Map[dynamicUses, entries], #Prefix &]]]
+
+(* -- Cross-route checks: dynamic segment types.
+   Paths that differ only in the types of their dynamic segments, such as
+   "/x/{id:Integer}" and "/x/{id}", sort level with each other, so the order they
+   were listed in would decide which one matches. The first path of each such group
+   is the reference; every other distinct path is a Failure naming the first
+   dynamic segment where the two differ. *)
+
+untypedSegments[entry_Association] :=
+  Replace[entry["Segments"], {"dynamic", name_, _} :> {"dynamic", name}, {1}]
+
+dynamicLabel[{"dynamic", name_String, "String"}] := name
+dynamicLabel[{"dynamic", name_String, type_String}] := name <> ":" <> type
+
+firstTypeDifference[a_Association, b_Association] :=
+  First[Select[Transpose[{a["Segments"], b["Segments"]}], Apply[UnsameQ]]]
+
+ambiguousTypeFailures[entries_List] :=
+  Join @@ Map[
+    Function[group,
+      With[{ref = First[group]},
+        With[{diff = firstTypeDifference[#, ref]},
+          routeFailure["ambiguousDynamic",
+            <|"Path" -> #Path, "ConflictsWith" -> ref["Path"]|>,
+            {#Path, dynamicLabel[First[diff]], ref["Path"], dynamicLabel[Last[diff]]}]] & /@
+          Rest[group]]],
+    Values[GroupBy[DeleteDuplicatesBy[entries, #Segments &], untypedSegments]]]
+
+ambiguousFailures[entries_List] :=
+  Join[ambiguousNameFailures[entries], ambiguousTypeFailures[entries]]
 
 (* -- All checks *)
 

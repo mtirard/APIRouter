@@ -20,7 +20,8 @@ MaximilienTirard`APIRouter`APIRouter::duplicatePath =
 
 MaximilienTirard`APIRouter`APIRouter::ambiguousDynamic =
   "Route '`1`' uses dynamic segment '{`2`}' where route '`3`' uses '{`4`}' at the \
-same level. Sibling paths must use one dynamic segment name per level.";
+same level. Sibling paths must use one dynamic segment name per level, and paths \
+that differ only in dynamic segment types are ambiguous.";
 
 MaximilienTirard`APIRouter`APIRouter::invalidType =
   "In route '`1`', segment '`2`' has unknown type '`3`'. \

@@ -61,6 +61,17 @@ VerificationTest[
 ]
 
 VerificationTest[
+  Module[{failures = APIRouterValidate[{
+      "/x/{id:Integer}"  -> <|"GET" -> ok|>,
+      "/x/{id}"          -> <|"GET" -> ok|>,
+      "/y/{id:String}/a" -> <|"GET" -> ok|>,
+      "/y/{id}/b"        -> <|"GET" -> ok|>}]},
+    {failureSummary[failures], #["ConflictsWith"] & /@ failures}],
+  {{{"ambiguousDynamic", "/x/{id}", Missing[]}}, {"/x/{id:Integer}"}},
+  TestID -> "Validation-sibling-paths-with-same-name-different-types"
+]
+
+VerificationTest[
   failureSummary @ APIRouterValidate[{
     "/users" -> {
       ""            -> <|"GET" -> ok|>,
