@@ -154,3 +154,12 @@ VerificationTest[
   <|"type" -> "integer"|>,
   TestID -> "OpenAPI-document-exports-as-JSON"
 ]
+
+(* The document is served by an ordinary route whose handler returns it. *)
+VerificationTest[
+  Module[{resp = APIRouterTests`sendRequest[APIRouter[exampleRoutes],
+            HTTPRequest["http://localhost/openapi.json", <|"Method" -> "GET"|>]]},
+    {resp["StatusCode"], resp["Body"]["openapi"], Keys[resp["Body"]["paths"]]}],
+  {200, "3.1.0", {"/users", "/users/{id}", "/files/{key}", "/openapi.json"}},
+  TestID -> "OpenAPI-document-served-from-an-ordinary-route"
+]
