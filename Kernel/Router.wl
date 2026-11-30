@@ -17,7 +17,45 @@
 
 Begin["MaximilienTirard`APIRouter`Private`"]
 
-$ValidTypes = {"String", "Integer", "Number", "Boolean", "UUID"};
+(* -- Path types ---------------------------------------------------------------- *)
+
+(* Each path type of {param:Type}:
+     "Pattern"  string pattern matching one segment value
+     "Coerce"   function from the matched string to the handler's value
+     "Schema"   JSON Schema of the OpenAPI path parameter *)
+hexRun[n_Integer] := Repeated[HexadecimalCharacter, {n}]
+
+$pathTypes = <|
+  "String"  -> <|
+    "Pattern" -> Except["/"]..,
+    "Coerce"  -> Identity,
+    "Schema"  -> <|"type" -> "string"|>|>,
+  "Integer" -> <|
+    "Pattern" -> DigitCharacter..,
+    "Coerce"  -> FromDigits,
+    "Schema"  -> <|"type" -> "integer"|>|>,
+  "Number"  -> <|
+    "Pattern" -> ("-" | "") ~~ DigitCharacter.. ~~ ("" | ("." ~~ DigitCharacter..)),
+    "Coerce"  -> ToExpression,
+    "Schema"  -> <|"type" -> "number"|>|>,
+  "Boolean" -> <|
+    "Pattern" -> "true" | "false",
+    "Coerce"  -> Function[# === "true"],
+    "Schema"  -> <|"type" -> "boolean"|>|>,
+  "UUID"    -> <|
+    "Pattern" -> hexRun[8] ~~ "-" ~~ hexRun[4] ~~ "-" ~~ hexRun[4] ~~ "-" ~~
+                   hexRun[4] ~~ "-" ~~ hexRun[12],
+    "Coerce"  -> Identity,
+    "Schema"  -> <|"type" -> "string", "format" -> "uuid"|>|>|>;
+
+$ValidTypes = Keys[$pathTypes];
+
+typePattern[type_String]   := $pathTypes[type, "Pattern"]
+pathTypeSchema[type_String] := $pathTypes[type, "Schema"]
+
+(* Coerce a matched segment string to its declared type. Only evaluates on strings,
+   so it stays inert inside the generated rule until the pattern has matched. *)
+coerceParam[type_String, s_String] := $pathTypes[type, "Coerce"][s]
 
 (* -- Path string parsing ------------------------------------------------------- *)
 
@@ -88,7 +126,8 @@ typeFailures[entry_Association] :=
   Cases[entry["Segments"],
     {"dynamic", name_, type_} /; !MemberQ[$ValidTypes, type] :>
       routeFailure["invalidType", <|"Path" -> entry["Path"]|>,
-        {entry["Path"], "{" <> name <> ":" <> type <> "}", type}]]
+        {entry["Path"], "{" <> name <> ":" <> type <> "}", type,
+          StringRiffle[$ValidTypes, ", "]}]]
 
 (* -- Per-entry checks: methods *)
 
@@ -98,7 +137,7 @@ methodFailures[entry_Association] :=
       If[MemberQ[$ValidMethods, method],
         handlerFailures[entry["Path"], method, handler],
         {routeFailure["unknownMethod", <|"Path" -> entry["Path"], "Method" -> method|>,
-          {entry["Path"], method}]}]],
+          {entry["Path"], method, StringRiffle[$ValidMethods, ", "]}]}]],
     entry["Handlers"]] // Apply[Join]
 
 (* -- Per-entry checks: handlers *)
@@ -126,7 +165,8 @@ operationSpecFailures[path_, method_, spec_Association] :=
         unknown = Complement[Keys[spec], $operationKeys]},
     Join[
       If[unknown === {}, {},
-        {routeFailure["unknownOperationKey", meta, {path, method, unknown}]}],
+        {routeFailure["unknownOperationKey", meta,
+          {path, method, unknown, StringRiffle[$operationKeys, ", "]}]}],
       querySpecFailures[meta, Lookup[spec, "Query", <||>]],
       bodySpecFailures[meta, Lookup[spec, "Body", <||>]],
       responsesFailures[meta, Lookup[spec, "Responses", <||>]],
@@ -314,24 +354,6 @@ sortEntries[entries_List] :=
           entries]]]]]
 
 (* -- Rule generation ----------------------------------------------------------- *)
-
-(* String pattern matching one dynamic segment value, by declared type. *)
-hexRun[n_Integer] := Repeated[HexadecimalCharacter, {n}]
-
-typePattern["String"]  := Except["/"]..
-typePattern["Integer"] := DigitCharacter..
-typePattern["Number"]  := ("-" | "") ~~ DigitCharacter.. ~~ ("" | ("." ~~ DigitCharacter..))
-typePattern["Boolean"] := "true" | "false"
-typePattern["UUID"]    :=
-  hexRun[8] ~~ "-" ~~ hexRun[4] ~~ "-" ~~ hexRun[4] ~~ "-" ~~ hexRun[4] ~~ "-" ~~ hexRun[12]
-
-(* Coerce a matched segment string to its declared type. Only evaluates on strings,
-   so it stays inert inside the generated rule until the pattern has matched. *)
-coerceParam["String",  s_String] := s
-coerceParam["Integer", s_String] := FromDigits[s]
-coerceParam["Number",  s_String] := ToExpression[s]
-coerceParam["Boolean", s_String] := s === "true"
-coerceParam["UUID",    s_String] := s
 
 (* Pattern variable bound to the dynamic segment called name. *)
 paramVariable[name_String] := Symbol["MaximilienTirard`APIRouter`Private`pathParam$" <> name]

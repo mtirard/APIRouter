@@ -30,7 +30,8 @@ pathItemRule[entry_Association] :=
 SetAttributes[warnUnmapped, HoldRest];
 warnUnmapped[path_String, method_String, operation_] :=
   With[{reaped = Reap[operation, "unmappedInterpreter"]},
-    Scan[APIRouterWarn["unmappedInterpreter", path, method, #] &,
+    Scan[APIRouterWarn["unmappedInterpreter", path, method, #,
+        StringRiffle[$mappedInterpreters, ", "]] &,
       DeleteDuplicates[Catenate[Last[reaped]]]];
     First[reaped]]
 
@@ -81,13 +82,6 @@ pathParameters[segments_List, spec_Association] :=
         DeleteMissing[<|"description" -> Lookup[descriptions, name, Missing[]]|>],
         <|"schema"   -> pathTypeSchema[type]|>]]]
 
-(* JSON Schema for each path type in the router's type table. *)
-pathTypeSchema["String"]  := <|"type" -> "string"|>
-pathTypeSchema["Integer"] := <|"type" -> "integer"|>
-pathTypeSchema["Number"]  := <|"type" -> "number"|>
-pathTypeSchema["Boolean"] := <|"type" -> "boolean"|>
-pathTypeSchema["UUID"]    := <|"type" -> "string", "format" -> "uuid"|>
-
 (* Query parameters from the "Query" spec, in any of its forms, normalised by
    normaliseQuerySpec (which also decides "Required"); "Help" becomes the
    description. *)
@@ -111,11 +105,19 @@ withDefault[schema_Association, field_Association] :=
    {min, max}, infinite bounds omitted) or enum (an enumeration {{v1, v2, ...}}).
    Any other Interpreter spec becomes a permissive schema with the WL interpreter
    in its description, and is Sown for warnUnmapped to report. *)
-interpreterSchema["String"]       := <|"type" -> "string"|>
-interpreterSchema["Integer"]      := <|"type" -> "integer"|>
-interpreterSchema["Number"]       := <|"type" -> "number"|>
-interpreterSchema["Boolean"]      := <|"type" -> "boolean"|>
-interpreterSchema["EmailAddress"] := <|"type" -> "string", "format" -> "email"|>
+$interpreterTypeSchemas = <|
+  "String"       -> <|"type" -> "string"|>,
+  "Integer"      -> <|"type" -> "integer"|>,
+  "Number"       -> <|"type" -> "number"|>,
+  "Boolean"      -> <|"type" -> "boolean"|>,
+  "EmailAddress" -> <|"type" -> "string", "format" -> "email"|>|>;
+
+(* Names listed in the APIRouter::unmappedInterpreter warning. *)
+$mappedInterpreters =
+  Join[Keys[$interpreterTypeSchemas], {"Restricted", "CompoundElement", "RepeatingElement"}];
+
+interpreterSchema[type_String] /; KeyExistsQ[$interpreterTypeSchemas, type] :=
+  $interpreterTypeSchemas[type]
 
 interpreterSchema[Restricted[type_, {values_List}]] :=
   Append[interpreterSchema[type], "enum" -> values]

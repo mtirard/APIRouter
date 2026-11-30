@@ -24,12 +24,10 @@ same level. Sibling paths must use one dynamic segment name per level, and paths
 that differ only in dynamic segment types are ambiguous.";
 
 MaximilienTirard`APIRouter`APIRouter::invalidType =
-  "In route '`1`', segment '`2`' has unknown type '`3`'. \
-Valid types: String, Integer, Number, Boolean, UUID.";
+  "In route '`1`', segment '`2`' has unknown type '`3`'. Valid types: `4`.";
 
 MaximilienTirard`APIRouter`APIRouter::unknownMethod =
-  "In route '`1`', `2` is not a recognised HTTP method. \
-Valid methods: GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS.";
+  "In route '`1`', `2` is not a recognised HTTP method. Valid methods: `3`.";
 
 MaximilienTirard`APIRouter`APIRouter::invalidHandler =
   "In route '`1`', the handler for method `2` is not a Function, a user-defined \
@@ -40,7 +38,7 @@ MaximilienTirard`APIRouter`APIRouter::invalidOperationSpec =
 
 MaximilienTirard`APIRouter`APIRouter::unknownOperationKey =
   "In route '`1`', the APIOperation spec for method `2` has unknown key(s) `3`. \
-Valid keys: Query, Body, Status, Summary, Description, Tags, OperationId, Path, Responses.";
+Valid keys: `4`.";
 
 MaximilienTirard`APIRouter`APIRouter::invalidQuerySpec =
   "In route '`1`', the \"Query\" spec for method `2` is not an Association \
@@ -86,8 +84,7 @@ answering 500. Return an Association or List (JSON), Null (204) or an HTTPRespon
 MaximilienTirard`APIRouter`APIRouter::unmappedInterpreter =
   "In route '`1`', method `2` uses Interpreter type `3`, which has no JSON Schema \
 mapping. The OpenAPI document gives it the permissive schema {} with the type in its \
-description. Mapped types: String, Integer, Number, Boolean, EmailAddress, Restricted, \
-CompoundElement, RepeatingElement.";
+description. Mapped types: `4`.";
 
 (* -- Helpers ------------------------------------------------------------------- *)
 
