@@ -255,7 +255,10 @@ path parameters) and `"Responses"` only document the operation in OpenAPI.
 - handlers that are not a `Function`, a user-defined symbol or an `APIOperation`
   (``System`` symbols such as `Null`, `None` or `True` are rejected)
 - malformed `APIOperation` specs (unknown keys, a non-Association `"Query"`, a query
-  parameter called `"Body"`, a `"Status"` outside 100–599)
+  parameter called `"Body"`, a query parameter spec not in one of the forms above or
+  naming an unknown `Interpreter` type, a `"Body"` that is neither an Association of
+  field specs nor an `Interpreter` spec, a `"Responses"` that is not an Association of
+  status code → body spec or `Null`, a `"Status"` outside 100–599)
 
 If there is any problem, `APIRouter` issues one `APIRouter::` message per problem (WWE
 writes them to the kernel log) and returns a router that answers every request with a JSON

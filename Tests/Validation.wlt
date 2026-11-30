@@ -157,6 +157,57 @@ VerificationTest[
   TestID -> "Validation-malformed-APIOperation-specs"
 ]
 
+VerificationTest[
+  failureSummary @ APIRouterValidate[{
+    "/q" -> <|
+      "GET"    -> APIOperation[<|"Query" -> <|"a" -> Restricted["Foo"]|>|>, ok],
+      "POST"   -> APIOperation[<|"Query" -> <|"a" -> "Integr"|>|>, ok],
+      "PUT"    -> APIOperation[<|"Query" -> <|"a" -> 42 -> 1|>|>, ok],
+      "PATCH"  -> APIOperation[<|"Query" -> <|"a" -> <|"Interpreter" -> "Nope"|>|>|>, ok],
+      "DELETE" -> APIOperation[<|"Query" -> <|"a" -> <|"Required" -> "no"|>|>|>, ok]|>,
+    "/b" -> <|
+      "GET"    -> APIOperation[<|"Body" -> 17|>, ok],
+      "POST"   -> APIOperation[<|"Body" -> <|"name" -> "Strng"|>|>, ok],
+      "PUT"    -> APIOperation[<|"Body" -> RepeatingElement["Foo"]|>, ok]|>,
+    "/r" -> <|
+      "GET"    -> APIOperation[<|"Responses" -> {200 -> Null}|>, ok],
+      "POST"   -> APIOperation[<|"Responses" -> <|"200" -> Null|>|>, ok],
+      "PUT"    -> APIOperation[<|"Responses" -> <|200 -> 17|>|>, ok],
+      "PATCH"  -> APIOperation[<|"Responses" -> <|1000 -> Null|>|>, ok]|>
+  }],
+  {{"invalidQueryParamSpec", "/q", "GET"},
+   {"invalidQueryParamSpec", "/q", "POST"},
+   {"invalidQueryParamSpec", "/q", "PUT"},
+   {"invalidQueryParamSpec", "/q", "PATCH"},
+   {"invalidQueryParamSpec", "/q", "DELETE"},
+   {"invalidBodySpec",       "/b", "GET"},
+   {"invalidBodySpec",       "/b", "POST"},
+   {"invalidBodySpec",       "/b", "PUT"},
+   {"invalidResponsesSpec",  "/r", "GET"},
+   {"invalidResponsesSpec",  "/r", "POST"},
+   {"invalidResponsesSpec",  "/r", "PUT"},
+   {"invalidResponsesSpec",  "/r", "PATCH"}},
+  TestID -> "Validation-malformed-query-body-responses-specs"
+]
+
+VerificationTest[
+  APIRouterValidate[{
+    "/ok" -> <|"GET" -> APIOperation[
+      <|"Query" -> <|
+          "a" -> "Integer",
+          "b" -> "Date",
+          "c" -> Restricted["String", {{"x", "y"}}] -> "x",
+          "d" -> <|"Interpreter" -> "Number", "Required" -> False, "Help" -> "d"|>|>,
+        "Body" -> CompoundElement[<|
+          "tags" -> RepeatingElement["String"],
+          "addr" -> CompoundElement[<|"city" -> "String"|>]|>],
+        "Responses" -> <|200 -> <|"id" -> "Integer"|>, 204 -> Null, 404 -> None|>|>,
+      ok]|>
+  }],
+  {},
+  TestID -> "Validation-documented-spec-forms-accepted"
+]
+
 (* -- APIRouter on an invalid table: 500 fallback router ------------------------- *)
 
 invalidTable = {

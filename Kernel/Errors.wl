@@ -46,6 +46,19 @@ MaximilienTirard`APIRouter`APIRouter::invalidQuerySpec =
   "In route '`1`', the \"Query\" spec for method `2` is not an Association \
 <|paramName -> paramSpec, ...|>. Got: `3`.";
 
+MaximilienTirard`APIRouter`APIRouter::invalidQueryParamSpec =
+  "In route '`1`', query parameter \"`3`\" for method `2` has spec `4`, which is not \
+type, type -> default or <|\"Interpreter\" -> type, \"Required\" -> True|False, \
+\"Default\" -> value, \"Help\" -> text|>, with type an Interpreter type or Restricted[type, ...].";
+
+MaximilienTirard`APIRouter`APIRouter::invalidBodySpec =
+  "In route '`1`', the \"Body\" spec for method `2` is neither an Association of field \
+specs nor an Interpreter spec. Got: `3`.";
+
+MaximilienTirard`APIRouter`APIRouter::invalidResponsesSpec =
+  "In route '`1`', the \"Responses\" spec for method `2` is not an Association of \
+status code (an integer from 100 to 599) -> body spec, Null or None. Got: `3`.";
+
 MaximilienTirard`APIRouter`APIRouter::reservedParamName =
   "In route '`1`', method `2` declares query parameter \"Body\", which is reserved \
 for the validated request body. Choose a different name.";

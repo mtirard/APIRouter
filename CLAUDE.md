@@ -129,7 +129,8 @@ All keys are optional; `APIOperation[<||>, fn]` is valid. `"Status"` sets the st
 JSON response built from an Association or List return value (default 200). The keys
 `"Summary"`, `"Description"`, `"Tags"`, `"OperationId"`, `"Path"` (path-param descriptions)
 and `"Responses"` are OpenAPI metadata, ignored at request time. Any other key is a route
-validation error.
+validation error, as are `"Query"`, `"Body"` and `"Responses"` values outside the forms
+below. `Interpreter` type names must be in `$InterpreterTypes`.
 
 **Query param spec forms** (curated vocab + `Restricted`; values are always URL strings):
 

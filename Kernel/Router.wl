@@ -128,21 +128,82 @@ operationSpecFailures[path_, method_, spec_Association] :=
       If[unknown === {}, {},
         {routeFailure["unknownOperationKey", meta, {path, method, unknown}]}],
       querySpecFailures[meta, Lookup[spec, "Query", <||>]],
+      bodySpecFailures[meta, Lookup[spec, "Body", <||>]],
+      responsesFailures[meta, Lookup[spec, "Responses", <||>]],
       statusFailures[meta, Lookup[spec, "Status", 200]]]]
 operationSpecFailures[path_, method_, spec_] :=
   {routeFailure["invalidOperationSpec", <|"Path" -> path, "Method" -> method|>,
     {path, method, spec}]}
 
+(* Interpreter specs accepted in "Query", "Body" and "Responses": a type name known
+   to Interpreter ($InterpreterTypes), Restricted[spec, restriction, ...],
+   CompoundElement of an Association or List of specs, RepeatingElement[spec, ...],
+   DelimitedSequence[spec, ...] and alternatives spec1 | spec2. *)
+interpreterSpecQ[type_String] := MemberQ[$InterpreterTypes, type]
+interpreterSpecQ[Restricted[type_, __]] := interpreterSpecQ[type]
+interpreterSpecQ[CompoundElement[fields : (_Association | _List)]] :=
+  AllTrue[fields, interpreterSpecQ]
+interpreterSpecQ[(RepeatingElement | DelimitedSequence)[item_, ___]] :=
+  interpreterSpecQ[item]
+interpreterSpecQ[alternatives_Alternatives] :=
+  AllTrue[List @@ alternatives, interpreterSpecQ]
+interpreterSpecQ[_] := False
+
+(* A field spec in the Association form: an optional Interpreter spec (default
+   "String"), "Required" True or False, a "Default" and a "Help" description. *)
+$fieldSpecKeys = {"Interpreter", "Required", "Default", "Help"};
+
+fieldAssociationQ[field_Association] :=
+  SubsetQ[$fieldSpecKeys, Keys[field]] &&
+    interpreterSpecQ[Lookup[field, "Interpreter", "String"]] &&
+    BooleanQ[Lookup[field, "Required", True]]
+fieldAssociationQ[_] := False
+
+(* Query parameter spec forms: type, type -> default, or the Association form. *)
+queryParamSpecQ[field_Association] := fieldAssociationQ[field]
+queryParamSpecQ[type_ -> _] := interpreterSpecQ[type]
+queryParamSpecQ[type_] := interpreterSpecQ[type]
+
 querySpecFailures[meta_, query_Association] :=
-  If[KeyExistsQ[query, "Body"],
-    {routeFailure["reservedParamName", meta, {meta["Path"], meta["Method"]}]},
-    {}]
+  Join[
+    If[KeyExistsQ[query, "Body"],
+      {routeFailure["reservedParamName", meta, {meta["Path"], meta["Method"]}]},
+      {}],
+    KeyValueMap[
+      routeFailure["invalidQueryParamSpec", meta,
+        {meta["Path"], meta["Method"], #1, #2}] &,
+      Select[query, !queryParamSpecQ[#] &]]]
 querySpecFailures[meta_, query_] :=
   {routeFailure["invalidQuerySpec", meta, {meta["Path"], meta["Method"], query}]}
 
-statusFailures[meta_, status_Integer] /; 100 <= status <= 599 := {}
+(* Body spec forms: an Association of field specs (each an Interpreter spec or the
+   Association form), or a direct Interpreter spec. "Responses" values use the same
+   forms. *)
+bodySpecQ[fields_Association] :=
+  AllTrue[fields, Function[field, fieldAssociationQ[field] || interpreterSpecQ[field]]]
+bodySpecQ[spec_] := interpreterSpecQ[spec]
+
+bodySpecFailures[meta_, body_] :=
+  If[bodySpecQ[body], {},
+    {routeFailure["invalidBodySpec", meta, {meta["Path"], meta["Method"], body}]}]
+
+(* "Responses": an Association of status code -> body spec, Null or None for a
+   response without a body. *)
+responsesSpecQ[responses_Association] :=
+  AllTrue[Keys[responses], statusCodeQ] &&
+    AllTrue[responses, MatchQ[#, Null | None] || bodySpecQ[#] &]
+responsesSpecQ[_] := False
+
+responsesFailures[meta_, responses_] :=
+  If[responsesSpecQ[responses], {},
+    {routeFailure["invalidResponsesSpec", meta,
+      {meta["Path"], meta["Method"], responses}]}]
+
+statusCodeQ[status_] := IntegerQ[status] && 100 <= status <= 599
+
 statusFailures[meta_, status_] :=
-  {routeFailure["invalidStatus", meta, {meta["Path"], meta["Method"], status}]}
+  If[statusCodeQ[status], {},
+    {routeFailure["invalidStatus", meta, {meta["Path"], meta["Method"], status}]}]
 
 (* -- Cross-route checks: duplicate paths.
    Paths are compared by parsed segments, so "/users/{id}" and "/users/{id:String}"
