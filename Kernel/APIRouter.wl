@@ -1,6 +1,7 @@
 (* APIRouter.wl - Primary context of the MaximilienTirard/APIRouter paclet.
    Loaded by Needs["MaximilienTirard`APIRouter`"].
-   Exports APIRouter, APIOperation and APIRouterValidate. Method dispatch is private
+   Exports APIRouter, APIOperation, APIRouterValidate and OpenAPISpecification.
+   Method dispatch is private
    (MaximilienTirard`APIRouter`Private`MethodDispatch).
 *)
 
@@ -32,6 +33,15 @@ APIRouterValidate::usage =
   "APIRouterValidate[routes] returns the list of problems in the route table routes as \
 Failure objects, {} when the table is valid. Each Failure has the offending \"Path\" \
 and, where relevant, \"Method\". APIRouter[routes] runs the same checks.";
+
+OpenAPISpecification::usage =
+  "OpenAPISpecification[routes, info] returns an OpenAPI 3.1 document, as an \
+Association, for the route table routes accepted by APIRouter. info is the OpenAPI \
+info object, e.g. <|\"title\" -> \"My API\", \"version\" -> \"1.0.0\"|>. Paths appear \
+in {param} form with typed path parameters; every handled method is an operation. \
+The APIOperation spec keys \"Summary\", \"Description\", \"Tags\", \"OperationId\" and \
+\"Path\" (<|param -> description|>) document the operation and are ignored when \
+serving requests. Serve the document from an ordinary route whose handler returns it.";
 
 Begin["`Private`"]
 
@@ -301,4 +311,4 @@ EndPackage[]
 (* Message registry and router construction. They define symbols in
    MaximilienTirard`APIRouter`Private`. *)
 Get[FileNameJoin[{DirectoryName[$InputFileName], #}]] & /@
-  {"Errors.wl", "Router.wl"};
+  {"Errors.wl", "Router.wl", "OpenAPI.wl"};

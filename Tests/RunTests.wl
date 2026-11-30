@@ -15,7 +15,8 @@ results = TestReport[
     "Routing.wlt",
     "Responses.wlt",
     "Runtime.wlt",
-    "Validation.wlt"
+    "Validation.wlt",
+    "OpenAPI.wlt"
   }
 ];
 
