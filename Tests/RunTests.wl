@@ -13,6 +13,7 @@ results = TestReport[
     "Paclet.wlt",
     "Router.wlt",
     "Routing.wlt",
+    "Responses.wlt",
     "Runtime.wlt",
     "OpenAPI.wlt"
   }

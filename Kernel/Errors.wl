@@ -47,6 +47,12 @@ MaximilienTirard`APIRouter`APIRouter::missingDelete =
   "Route '`1`' defines GET but not DELETE. If this resource supports deletion, add a DELETE handler.";
 
 
+(* -- Request-time warnings ---------------------------------------------------- *)
+
+MaximilienTirard`APIRouter`APIRouter::badReturn =
+  "The `1` handler for `2` returned `3`, which cannot be converted to a response; \
+answering 500. Return an Association or List (JSON), Null (204) or an HTTPResponse.";
+
 (* -- Helpers ------------------------------------------------------------------- *)
 
 (* Fatal: emit message and abort router construction via Throw *)
