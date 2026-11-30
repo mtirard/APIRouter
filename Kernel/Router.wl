@@ -52,8 +52,121 @@ flattenRoutes[routes_List] :=
 
 (* -- Validate ------------------------------------------------------------------ *)
 
-(* Route-table checks run here, before any rule is generated. *)
+(* Route-table checks run here, before any rule is generated: typePattern and the
+   method dispatch only accept what these checks let through.
+
+   Each problem is Failure[tag, <|"MessageTemplate" :> APIRouter::tag,
+   "MessageParameters" -> {...}, "Path" -> path, ("Method" -> method)|>]. *)
+
+routeFailure[tag_String, meta_Association, params_List] :=
+  Failure[tag, Join[
+    <|"MessageTemplate"   :> MessageName[APIRouter, tag],
+      "MessageParameters" -> params|>,
+    meta]]
+
+(* -- Per-entry checks: path types *)
+
+typeFailures[entry_Association] :=
+  Cases[entry["Segments"],
+    {"dynamic", name_, type_} /; !MemberQ[$ValidTypes, type] :>
+      routeFailure["invalidType", <|"Path" -> entry["Path"]|>,
+        {entry["Path"], "{" <> name <> ":" <> type <> "}", type}]]
+
+(* -- Per-entry checks: methods *)
+
+methodFailures[entry_Association] :=
+  KeyValueMap[
+    Function[{method, handler},
+      If[MemberQ[$ValidMethods, method],
+        handlerFailures[entry["Path"], method, handler],
+        {routeFailure["unknownMethod", <|"Path" -> entry["Path"], "Method" -> method|>,
+          {entry["Path"], method}]}]],
+    entry["Handlers"]] // Apply[Join]
+
+(* -- Per-entry checks: handlers *)
+
+$handlerFunction = _Function | _Symbol;
+
+handlerFailures[_, _, $handlerFunction] := {}
+handlerFailures[path_, method_, APIOperation[spec_, $handlerFunction]] :=
+  operationSpecFailures[path, method, spec]
+handlerFailures[path_, method_, handler_] :=
+  {routeFailure["invalidHandler", <|"Path" -> path, "Method" -> method|>,
+    {path, method, handler}]}
+
+(* -- Per-entry checks: APIOperation specs.
+   "Query", "Body" and "Status" are used at request time; the rest are
+   documentation metadata. *)
+
+$operationKeys = {"Query", "Body", "Status",
+  "Summary", "Description", "Tags", "OperationId", "Path", "Responses"};
+
+operationSpecFailures[path_, method_, spec_Association] :=
+  With[{meta = <|"Path" -> path, "Method" -> method|>,
+        unknown = Complement[Keys[spec], $operationKeys]},
+    Join[
+      If[unknown === {}, {},
+        {routeFailure["unknownOperationKey", meta, {path, method, unknown}]}],
+      querySpecFailures[meta, Lookup[spec, "Query", <||>]],
+      statusFailures[meta, Lookup[spec, "Status", 200]]]]
+operationSpecFailures[path_, method_, spec_] :=
+  {routeFailure["invalidOperationSpec", <|"Path" -> path, "Method" -> method|>,
+    {path, method, spec}]}
+
+querySpecFailures[meta_, query_Association] :=
+  If[KeyExistsQ[query, "Body"],
+    {routeFailure["reservedParamName", meta, {meta["Path"], meta["Method"]}]},
+    {}]
+querySpecFailures[meta_, query_] :=
+  {routeFailure["invalidQuerySpec", meta, {meta["Path"], meta["Method"], query}]}
+
+statusFailures[meta_, status_Integer] /; 100 <= status <= 599 := {}
+statusFailures[meta_, status_] :=
+  {routeFailure["invalidStatus", meta, {meta["Path"], meta["Method"], status}]}
+
+(* -- Cross-route checks: duplicate paths.
+   Paths are compared by parsed segments, so "/users/{id}" and "/users/{id:String}"
+   are the same path. Every repeat after the first is a Failure. *)
+
+duplicateFailures[entries_List] :=
+  Join @@ Map[
+    Function[group,
+      routeFailure["duplicatePath",
+          <|"Path" -> #["Path"], "ConflictsWith" -> First[group]["Path"]|>,
+          {#["Path"], First[group]["Path"]}] & /@ Rest[group]],
+    Values[GroupBy[entries, #["Segments"] &]]]
+
+(* -- Cross-route checks: dynamic segment names.
+   Among paths sharing the same segments up to a level, all dynamic segments at that
+   level must have the same name. The first name used at a level is the reference;
+   the first path using each other name is a Failure. *)
+
+dynamicUses[entry_Association] :=
+  Cases[MapIndexed[{#1, First[#2]} &, entry["Segments"]],
+    {{"dynamic", name_, _}, level_} :>
+      <|"Prefix" -> Take[entry["Segments"], level - 1],
+        "Name"   -> name,
+        "Path"   -> entry["Path"]|>]
+
+ambiguousFailures[entries_List] :=
+  Join @@ Map[
+    Function[uses,
+      With[{ref = First[uses]},
+        routeFailure["ambiguousDynamic",
+            <|"Path" -> #Path, "ConflictsWith" -> ref["Path"]|>,
+            {#Path, #Name, ref["Path"], ref["Name"]}] & /@
+          DeleteDuplicatesBy[Select[uses, #Name =!= ref["Name"] &], #Name &]]],
+    Values[GroupBy[Join @@ Map[dynamicUses, entries], #Prefix &]]]
+
+entryFailures[entries_List] :=
+  Join[
+    duplicateFailures[entries],
+    ambiguousFailures[entries],
+    Join @@ Map[Join[typeFailures[#], methodFailures[#]] &, entries]]
+
 validateEntries[entries_List] := entries
+
+APIRouterValidate[routes_List] := entryFailures[flattenRoutes[routes]]
 
 (* -- Sort ---------------------------------------------------------------------- *)
 

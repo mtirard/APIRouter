@@ -1,61 +1,71 @@
-(* Errors.wl - Error and warning message definitions for router construction.
+(* Errors.wl - Message registry for router construction.
 
-   Fatal errors abort construction via APIRouterError[tag, args...].
-   Warnings emit a message but let construction continue via APIRouterWarn[tag, args...].
+   Every route-table problem is a message on the APIRouter symbol (APIRouter::tag).
+   APIRouterValidate returns each problem as Failure[tag, ...] whose message is the
+   APIRouter::tag template; APIRouter issues the same message through APIRouterWarn
+   and then serves the 500 fallback router.
 
-   All messages are on the APIRouter symbol so they appear as APIRouter::tag in output.
+   Helpers:
+     APIRouterError[tag, args...]  issue the message and Throw to $APIRouterError
+     APIRouterWarn[tag, args...]   issue the message and continue
 *)
 
-(* -- Fatal errors -------------------------------------------------------------- *)
+(* -- Route-table problems ------------------------------------------------------ *)
+
+MaximilienTirard`APIRouter`APIRouter::invalidRoute =
+  "Route table entry `1` is not a rule \"/path\" -> <|method -> handler, ...|>.";
+
+MaximilienTirard`APIRouter`APIRouter::duplicatePath =
+  "Route '`1`' has the same path as route '`2`'. Remove one or merge their handlers.";
 
 MaximilienTirard`APIRouter`APIRouter::ambiguousDynamic =
-  "Multiple dynamic segments '`1`' and '`2`' found at the same path level in `3`. \
-Only one wildcard segment is allowed per level.";
+  "Route '`1`' uses dynamic segment '{`2`}' where route '`3`' uses '{`4`}' at the \
+same level. Sibling paths must use one dynamic segment name per level.";
 
 MaximilienTirard`APIRouter`APIRouter::invalidType =
-  "Unknown type annotation '`1`' in segment '`2`'. \
+  "In route '`1`', segment '`2`' has unknown type '`3`'. \
 Valid types: String, Integer, Number, Boolean, UUID.";
 
-MaximilienTirard`APIRouter`APIRouter::invalidHandlerValue =
-  "In '`1`', the handler for method '`2`' is not a Function or symbol. Got: `3`.";
-
 MaximilienTirard`APIRouter`APIRouter::unknownMethod =
-  "In '`1`', '`2`' is not a recognised HTTP method. \
+  "In route '`1`', `2` is not a recognised HTTP method. \
 Valid methods: GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS.";
 
-MaximilienTirard`APIRouter`APIRouter::conflictingRoutes =
-  "Routes '`1`' and '`2`' produce the same URL pattern. Remove one.";
+MaximilienTirard`APIRouter`APIRouter::invalidHandler =
+  "In route '`1`', the handler for method `2` is not a Function, a symbol or \
+APIOperation[spec, handler]. Got: `3`.";
 
 MaximilienTirard`APIRouter`APIRouter::invalidOperationSpec =
-  "In '`1`', the APIOperation spec for method '`2`' is not an Association. \
-Got: `3`. APIOperation spec must be <|\"Query\" -> ..., \"Body\" -> ...|>.";
+  "In route '`1`', the APIOperation spec for method `2` is not an Association. Got: `3`.";
+
+MaximilienTirard`APIRouter`APIRouter::unknownOperationKey =
+  "In route '`1`', the APIOperation spec for method `2` has unknown key(s) `3`. \
+Valid keys: Query, Body, Status, Summary, Description, Tags, OperationId, Path, Responses.";
 
 MaximilienTirard`APIRouter`APIRouter::invalidQuerySpec =
-  "In '`1`', the \"Query\" spec for method '`2`' is not an Association. \
-Got: `3`. \"Query\" must be <|paramName -> paramSpec, ...|>.";
+  "In route '`1`', the \"Query\" spec for method `2` is not an Association \
+<|paramName -> paramSpec, ...|>. Got: `3`.";
 
 MaximilienTirard`APIRouter`APIRouter::reservedParamName =
-  "In '`1`', query param '`2`' for method '`3`' uses reserved name \"Body\". \
-Choose a different name to avoid shadowing the body slot.";
+  "In route '`1`', method `2` declares query parameter \"Body\", which is reserved \
+for the validated request body. Choose a different name.";
 
-(* -- Warnings ------------------------------------------------------------------ *)
+MaximilienTirard`APIRouter`APIRouter::invalidStatus =
+  "In route '`1`', the \"Status\" for method `2` is not an HTTP status code \
+(an integer from 100 to 599). Got: `3`.";
 
-MaximilienTirard`APIRouter`APIRouter::headWithoutGet =
-  "Route '`1`' defines HEAD but not GET. HEAD typically shares GET logic.";
-
-MaximilienTirard`APIRouter`APIRouter::missingDelete =
-  "Route '`1`' defines GET but not DELETE. If this resource supports deletion, add a DELETE handler.";
-
+MaximilienTirard`APIRouter`APIRouter::invalidRouter =
+  "The route table has `1` problem(s), listed above. \
+Every request will be answered with HTTP 500.";
 
 (* -- Helpers ------------------------------------------------------------------- *)
 
-(* Fatal: emit message and abort router construction via Throw *)
+(* Fatal: issue the message and abort router construction via Throw *)
 MaximilienTirard`APIRouter`Private`APIRouterError[tag_String, args___] := (
   Message[MessageName[MaximilienTirard`APIRouter`APIRouter, tag], args];
   Throw[$Failed, MaximilienTirard`APIRouter`Private`$APIRouterError]
 )
 
-(* Non-fatal: emit message and continue *)
+(* Non-fatal: issue the message and continue *)
 MaximilienTirard`APIRouter`Private`APIRouterWarn[tag_String, args___] :=
   Message[MessageName[MaximilienTirard`APIRouter`APIRouter, tag], args]
 

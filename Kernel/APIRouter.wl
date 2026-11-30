@@ -1,6 +1,6 @@
 (* APIRouter.wl - Primary context of the MaximilienTirard/APIRouter paclet.
    Loaded by Needs["MaximilienTirard`APIRouter`"].
-   Exports APIRouter and APIOperation. Method dispatch is private
+   Exports APIRouter, APIOperation and APIRouterValidate. Method dispatch is private
    (MaximilienTirard`APIRouter`Private`MethodDispatch).
 *)
 
@@ -22,6 +22,11 @@ spec is an Association with optional keys \"Query\" and \"Body\". \
 (merged into the params Association). \"Body\" -> bodySpec validates the JSON request \
 body (available as #Body in the handler). APIOperation[<||>, handler] is valid and applies \
 no validation beyond plain Function.";
+
+APIRouterValidate::usage =
+  "APIRouterValidate[routes] returns the list of problems in the route table routes as \
+Failure objects, {} when the table is valid. Each Failure has the offending \"Path\" \
+and, where relevant, \"Method\". APIRouter[routes] runs the same checks.";
 
 Begin["`Private`"]
 

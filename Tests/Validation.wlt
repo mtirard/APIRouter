@@ -1,0 +1,112 @@
+(* Validation.wlt - APIRouterValidate[routes] and the 500 fallback router *)
+
+PacletDirectoryLoad[FileNameDrop[DirectoryName[$InputFileName], -1]];
+Needs["MaximilienTirard`APIRouter`"];
+Get[FileNameJoin[{DirectoryName[$InputFileName], "HTTPTestHelpers.wl"}]];
+
+ok[_] := HTTPResponse["ok"]
+
+(* {tag, path, method} of each Failure, method Missing when not relevant *)
+failureSummary[failures_List] :=
+  {First[#], #["Path"], Lookup[Last[#], "Method", Missing[]]} & /@ failures
+
+(* -- Valid table --------------------------------------------------------------- *)
+
+VerificationTest[
+  APIRouterValidate[{
+    "/"                   -> <|"GET" -> (ok[#] &)|>,
+    "/users"              -> <|"GET" -> ok, "POST" -> APIOperation[<||>, ok[#] &]|>,
+    "/users/{id:Integer}" -> <|"GET" -> (ok[#] &), "DELETE" -> (ok[#] &)|>,
+    "/users/{id}/posts"   -> <|"GET" -> APIOperation[
+      <|"Query"       -> <|"page" -> Restricted["Integer", {1, 100}] -> 1|>,
+        "Body"        -> <|"title" -> "String"|>,
+        "Status"      -> 201,
+        "Summary"     -> "List posts",
+        "Description" -> "Posts by one user",
+        "Tags"        -> {"posts"},
+        "OperationId" -> "listPosts",
+        "Path"        -> <|"id" -> "User id"|>,
+        "Responses"   -> <|200 -> <|"title" -> "String"|>|>|>,
+      ok[#] &]|>,
+    "/users/me"           -> <|"GET" -> (ok[#] &)|>
+  }],
+  {},
+  TestID -> "Validation-valid-table-has-no-failures"
+]
+
+(* -- Cross-route conflicts ------------------------------------------------------ *)
+
+VerificationTest[
+  failureSummary @ APIRouterValidate[{
+    "/users"        -> <|"GET" -> ok|>,
+    "/users/{id}"   -> <|"GET" -> ok|>,
+    "/users"        -> <|"POST" -> ok|>,
+    "/users/{id:String}" -> <|"PUT" -> ok|>
+  }],
+  {{"duplicatePath", "/users", Missing[]},
+   {"duplicatePath", "/users/{id:String}", Missing[]}},
+  TestID -> "Validation-duplicate-paths"
+]
+
+VerificationTest[
+  Module[{failures = APIRouterValidate[{
+      "/users/{id}"            -> <|"GET" -> ok|>,
+      "/users/{userId}/posts"  -> <|"GET" -> ok|>,
+      "/users/{id}/comments"   -> <|"GET" -> ok|>,
+      "/users/me"              -> <|"GET" -> ok|>,
+      "/posts/{slug}"          -> <|"GET" -> ok|>}]},
+    {failureSummary[failures], #["ConflictsWith"] & /@ failures}],
+  {{{"ambiguousDynamic", "/users/{userId}/posts", Missing[]}}, {"/users/{id}"}},
+  TestID -> "Validation-sibling-paths-with-different-dynamic-names"
+]
+
+(* -- Path types ---------------------------------------------------------------- *)
+
+VerificationTest[
+  failureSummary @ APIRouterValidate[{
+    "/users/{id:Int}"  -> <|"GET" -> ok|>,
+    "/posts/{slug}"    -> <|"GET" -> ok|>
+  }],
+  {{"invalidType", "/users/{id:Int}", Missing[]}},
+  TestID -> "Validation-unknown-path-type"
+]
+
+(* -- Methods and handlers ------------------------------------------------------ *)
+
+VerificationTest[
+  failureSummary @ APIRouterValidate[{
+    "/users" -> <|"GET" -> ok, "FETCH" -> ok, "post" -> ok|>
+  }],
+  {{"unknownMethod", "/users", "FETCH"}, {"unknownMethod", "/users", "post"}},
+  TestID -> "Validation-unknown-http-method"
+]
+
+VerificationTest[
+  failureSummary @ APIRouterValidate[{
+    "/users" -> <|"GET" -> "not a handler", "POST" -> 42,
+                  "PUT" -> APIOperation[<||>, "not a handler"], "DELETE" -> ok|>
+  }],
+  {{"invalidHandler", "/users", "GET"}, {"invalidHandler", "/users", "POST"},
+   {"invalidHandler", "/users", "PUT"}},
+  TestID -> "Validation-handler-not-function-symbol-or-operation"
+]
+
+(* -- APIOperation specs -------------------------------------------------------- *)
+
+VerificationTest[
+  failureSummary @ APIRouterValidate[{
+    "/a" -> <|"GET"    -> APIOperation[{"Query" -> <||>}, ok],
+              "POST"   -> APIOperation[<|"Bdoy" -> <||>|>, ok],
+              "PUT"    -> APIOperation[<|"Query" -> {"page" -> "Integer"}|>, ok],
+              "PATCH"  -> APIOperation[<|"Query" -> <|"Body" -> "String"|>|>, ok],
+              "DELETE" -> APIOperation[<|"Status" -> "201"|>, ok]|>,
+    "/b" -> <|"POST"   -> APIOperation[<|"Status" -> 999|>, ok]|>
+  }],
+  {{"invalidOperationSpec", "/a", "GET"},
+   {"unknownOperationKey",  "/a", "POST"},
+   {"invalidQuerySpec",     "/a", "PUT"},
+   {"reservedParamName",    "/a", "PATCH"},
+   {"invalidStatus",        "/a", "DELETE"},
+   {"invalidStatus",        "/b", "POST"}},
+  TestID -> "Validation-malformed-APIOperation-specs"
+]
