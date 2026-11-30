@@ -1,10 +1,10 @@
-(* Compiler.wl - Compiles the Herald IR into a URLDispatcher WL code string.
+(* Compiler.wl - Compiles the APIRouter IR into a URLDispatcher WL code string.
 
    Input:  flat list of Route[pathString, handlersAssociation]
    Output: a string of valid WL code, written to _router.wl
 
    The output is self-contained: handler Associations are inlined via
-   ToString[..., InputForm]. The only runtime dependency is Herald`MethodDispatch.
+   ToString[..., InputForm]. The only runtime dependency is MaximilienTirard`APIRouter`Private`MethodDispatch.
 
    Path string format:
      "/users"                           (no params)
@@ -12,9 +12,7 @@
      "/users/{id:Integer}/posts/{slug}" (typed params)
 *)
 
-Get[FileNameJoin[{DirectoryName[$InputFileName], "Errors.wl"}]];
-
-Begin["Herald`Private`"]
+Begin["MaximilienTirard`APIRouter`Private`"]
 
 $ValidTypes = {"String", "Integer", "Number", "Boolean", "UUID"};
 
@@ -41,7 +39,7 @@ ParsePathString[path_String] :=
             Module[{m = First@StringCases[seg,
                 "{" ~~ pname:(LetterCharacter ~~ (LetterCharacter | DigitCharacter)...) ~~ ":" ~~ ptype:LetterCharacter.. ~~ "}" :> {pname, ptype}]},
               If[!MemberQ[$ValidTypes, m[[2]]],
-                HeraldError["invalidType", m[[2]], seg]
+                APIRouterError["invalidType", m[[2]], seg]
               ];
               {"dynamic", m[[1]], m[[2]]}
             ],
@@ -135,7 +133,7 @@ CompileRoute[Route[path_String, handlers_Association]] :=
     (* NOTE: ToString[..., InputForm] serialises the handlers Association.
        Handler Functions must be self-contained (no closures over external state)
        for serialisation to be correct. This is a documented constraint. *)
-    lhs <> " :>\n    Herald`MethodDispatch[\n      " <>
+    lhs <> " :>\n    MaximilienTirard`APIRouter`Private`MethodDispatch[\n      " <>
       handlersCode <> ",\n      " <> params <> "\n    ]"
   ]
 

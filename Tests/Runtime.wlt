@@ -1,17 +1,17 @@
-(* Runtime.wlt - end-to-end tests of Herald`MethodDispatch through GenerateHTTPResponse *)
+(* Runtime.wlt - end-to-end tests of MaximilienTirard`APIRouter`Private`MethodDispatch through GenerateHTTPResponse *)
 
-$HeraldRoot = DirectoryName[$InputFileName] <> "../";
-Get[$HeraldRoot <> "Kernel/Herald.wl"];
-Get[$HeraldRoot <> "Tests/HTTPTestHelpers.wl"];
+PacletDirectoryLoad[FileNameDrop[DirectoryName[$InputFileName], -1]];
+Needs["MaximilienTirard`APIRouter`"];
+Get[FileNameJoin[{DirectoryName[$InputFileName], "HTTPTestHelpers.wl"}]];
 
 usersDispatcher = URLDispatcher[{
   StartOfString ~~ "/users" ~~ EndOfString :>
-    Herald`MethodDispatch[
-      <|"GET" -> Herald`Endpoint[
+    MaximilienTirard`APIRouter`Private`MethodDispatch[
+      <|"GET" -> MaximilienTirard`APIRouter`APIOperation[
           <|"Query" -> <|"page" -> "Integer" -> 1|>|>,
           HTTPResponse[ExportString[<|"page" -> #page|>, "RawJSON"],
             <|"ContentType" -> "application/json"|>] &],
-        "POST" -> Herald`Endpoint[
+        "POST" -> MaximilienTirard`APIRouter`APIOperation[
           <|"Body" -> <|"name" -> "String"|>|>,
           HTTPResponse[ExportString[<|"name" -> #Body["name"]|>, "RawJSON"],
             <|"StatusCode" -> 201, "ContentType" -> "application/json"|>] &]|>,
@@ -22,7 +22,7 @@ usersDispatcher = URLDispatcher[{
 
 VerificationTest[
   KeyTake[
-    HeraldTests`sendRequest[usersDispatcher,
+    APIRouterTests`sendRequest[usersDispatcher,
       HTTPRequest["http://localhost/users", <|"Method" -> "DELETE"|>]],
     {"StatusCode", "Headers"}
   ] // MapAt[Lookup[#, "allow"] &, "Headers"],
@@ -33,7 +33,7 @@ VerificationTest[
 (* -- 422 query validation ------------------------------------------------------ *)
 
 VerificationTest[
-  Module[{resp = HeraldTests`sendRequest[usersDispatcher,
+  Module[{resp = APIRouterTests`sendRequest[usersDispatcher,
             HTTPRequest["http://localhost/users?page=abc", <|"Method" -> "GET"|>]]},
     {resp["StatusCode"], resp["ContentType"],
      KeyTake[#, {"source", "param"}] & /@ resp["Body"]["errors"],
@@ -46,7 +46,7 @@ VerificationTest[
 (* -- 400 unparsable body ------------------------------------------------------- *)
 
 VerificationTest[
-  Module[{resp = HeraldTests`sendRequest[usersDispatcher,
+  Module[{resp = APIRouterTests`sendRequest[usersDispatcher,
             HTTPRequest["http://localhost/users",
               <|"Method" -> "POST", "Body" -> "{not json"|>]]},
     {resp["StatusCode"], resp["ContentType"],
@@ -60,7 +60,7 @@ VerificationTest[
 
 VerificationTest[
   KeyTake[
-    HeraldTests`sendRequest[usersDispatcher,
+    APIRouterTests`sendRequest[usersDispatcher,
       HTTPRequest["http://localhost/users",
         <|"Method" -> "POST", "Body" -> "{\"name\":\"Ada\"}"|>]],
     {"StatusCode", "Body"}

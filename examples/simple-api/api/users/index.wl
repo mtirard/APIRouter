@@ -1,7 +1,7 @@
 (* api/users/index.wl - handler for GET /users and POST /users *)
 <|
 
-  "GET" -> Endpoint[
+  "GET" -> APIOperation[
     <|"Query" -> <|
       "page"  -> "Integer" -> 1,
       "limit" -> Restricted["Integer", {1, 100}] -> 20,
@@ -22,7 +22,7 @@
     ]
   ],
 
-  "POST" -> Endpoint[
+  "POST" -> APIOperation[
     <|"Body" -> <|
       "name"  -> "String",
       "email" -> "EmailAddress"

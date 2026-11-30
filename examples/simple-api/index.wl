@@ -5,10 +5,10 @@
      wolframscript -file ../../build.wl -- api/ _router.wl
 *)
 
-$HeraldRoot = DirectoryName[$InputFileName];
+PacletDirectoryLoad[FileNameJoin[{DirectoryName[$InputFileName], "..", ".."}]];
 
-(* Load Herald runtime *)
-Get[$HeraldRoot <> "../../Kernel/Herald.wl"];
+(* Load the APIRouter runtime *)
+Needs["MaximilienTirard`APIRouter`"];
 
 (* Load generated router - produced by build.wl *)
-Get[$HeraldRoot <> "_router.wl"]
+Get[FileNameJoin[{DirectoryName[$InputFileName], "_router.wl"}]]

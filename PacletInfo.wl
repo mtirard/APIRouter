@@ -1,9 +1,9 @@
 PacletObject[<|
-  "Name"           -> "Herald",
+  "Name"           -> "MaximilienTirard/APIRouter",
   "Version"        -> "0.1.0",
   "WolframVersion" -> "13.0+",
-  "Description"    -> "Build-time tool: compiles a file-based API directory structure into a self-contained URLDispatcher expression for Wolfram Web Engine.",
+  "Description"    -> "Route-table library for Wolfram Web Engine: builds an anchored, method-dispatching URLDispatcher with APIOperation query and JSON body validation.",
   "Extensions"     -> {
-    {"Kernel", "Root" -> "Kernel", "Context" -> "Herald`"}
+    {"Kernel", "Root" -> "Kernel", "Context" -> "MaximilienTirard`APIRouter`"}
   }
 |>]

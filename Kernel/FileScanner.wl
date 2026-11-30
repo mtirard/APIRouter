@@ -1,4 +1,4 @@
-(* FileScanner.wl - Scans a file tree and produces the Herald IR.
+(* FileScanner.wl - Scans a file tree and produces the APIRouter IR.
 
    Output: a flat list of Route[pathString, handlersAssociation] expressions.
 
@@ -11,9 +11,7 @@
      <|"GET" -> Function[{params}, ...], "DELETE" -> Function[{params}, ...]|>
 *)
 
-Get[FileNameJoin[{DirectoryName[$InputFileName], "Errors.wl"}]];
-
-Begin["Herald`Private`"]
+Begin["MaximilienTirard`APIRouter`Private`"]
 
 $ValidMethods = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"};
 $ValidTypes   = {"String", "Integer", "Number", "Boolean", "UUID"};
@@ -52,45 +50,45 @@ ParseDirName[dirName_String] :=
 (* -- Handler file loading ------------------------------------------------------ *)
 
 (* Load a handler .wl file and validate its return value.
-   Returns the handlers Association, or throws HeraldError. *)
+   Returns the handlers Association, or throws APIRouterError. *)
 LoadHandlerFile[file_String] :=
   Module[{handlers, result},
     result = Quiet[Check[Get[file], $Failed, {Get::noopen, Get::ioerr}]];
 
     If[result === $Failed || FailureQ[result],
-      HeraldError["handlerLoadFailed", file, result]
+      APIRouterError["handlerLoadFailed", file, result]
     ];
 
     If[!AssociationQ[result],
-      HeraldError["invalidHandler", file, result]
+      APIRouterError["invalidHandler", file, result]
     ];
 
     If[Length[result] === 0,
-      HeraldWarn["emptyHandlers", file]
+      APIRouterWarn["emptyHandlers", file]
     ];
 
     (* Validate each method key and handler value *)
     KeyValueMap[
       Function[{method, handler},
         If[!MemberQ[$ValidMethods, method],
-          HeraldError["unknownMethod", file, method]
+          APIRouterError["unknownMethod", file, method]
         ];
-        If[!MatchQ[handler, _Function | _Symbol | _CompiledFunction | Herald`Endpoint[_, _]],
-          HeraldError["invalidHandlerValue", file, method, handler]
+        If[!MatchQ[handler, _Function | _Symbol | _CompiledFunction | MaximilienTirard`APIRouter`APIOperation[_, _]],
+          APIRouterError["invalidHandlerValue", file, method, handler]
         ];
-        (* Validate Endpoint spec structure *)
-        If[MatchQ[handler, Herald`Endpoint[_, _]],
+        (* Validate APIOperation spec structure *)
+        If[MatchQ[handler, MaximilienTirard`APIRouter`APIOperation[_, _]],
           Module[{spec = handler[[1]]},
             If[!AssociationQ[spec],
-              HeraldError["invalidEndpointSpec", file, method, spec]
+              APIRouterError["invalidOperationSpec", file, method, spec]
             ];
             If[KeyExistsQ[spec, "Query"],
               If[!AssociationQ[spec["Query"]],
-                HeraldError["invalidQuerySpec", file, method, spec["Query"]]
+                APIRouterError["invalidQuerySpec", file, method, spec["Query"]]
               ];
               (* Warn on reserved param name "Body" *)
               If[KeyExistsQ[spec["Query"], "Body"],
-                HeraldWarn["reservedParamName", file, "Body", method]
+                APIRouterWarn["reservedParamName", file, "Body", method]
               ]
             ]
           ]
@@ -101,7 +99,7 @@ LoadHandlerFile[file_String] :=
 
     (* Warnings *)
     If[KeyExistsQ[result, "HEAD"] && !KeyExistsQ[result, "GET"],
-      HeraldWarn["headWithoutGet", file]
+      APIRouterWarn["headWithoutGet", file]
     ];
 
     result
@@ -112,7 +110,7 @@ LoadHandlerFile[file_String] :=
 (* Top-level entry point *)
 ScanDirectory[rootDir_String] :=
   If[!DirectoryQ[rootDir],
-    HeraldError["sourceNotFound", rootDir],
+    APIRouterError["sourceNotFound", rootDir],
     ScanDirectory[rootDir, rootDir, ""]
   ]
 
@@ -145,7 +143,7 @@ ScanDirectory[rootDir_String, currentDir_String, pathPrefix_String] :=
 
     (* Error: multiple dynamic files at this level *)
     If[Length[dynamicFiles] > 1,
-      HeraldError["ambiguousDynamic",
+      APIRouterError["ambiguousDynamic",
         FileNameTake[dynamicFiles[[1]]],
         FileNameTake[dynamicFiles[[2]]],
         currentDir]
@@ -189,7 +187,7 @@ ScanDirectory[rootDir_String, currentDir_String, pathPrefix_String] :=
 
     (* Error: multiple dynamic directories at this level *)
     If[Length[dynamicDirs] > 1,
-      HeraldError["ambiguousDynamic",
+      APIRouterError["ambiguousDynamic",
         FileNameTake[dynamicDirs[[1]]],
         FileNameTake[dynamicDirs[[2]]],
         currentDir]

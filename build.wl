@@ -1,5 +1,5 @@
 #!/usr/bin/env wolframscript
-(* build.wl \[LongDash] Herald build step entry point.
+(* build.wl \[LongDash] APIRouter build step entry point.
 
    Usage:
      wolframscript -file build.wl -- <source-dir> <output-file>
@@ -8,12 +8,8 @@
      wolframscript -file build.wl -- examples/simple-api/api/ examples/simple-api/_router.wl
 *)
 
-$HeraldRoot = DirectoryName[$InputFileName];
-
-Get[$HeraldRoot <> "Kernel/Herald.wl"];
-Get[$HeraldRoot <> "Kernel/Errors.wl"];
-Get[$HeraldRoot <> "Kernel/FileScanner.wl"];
-Get[$HeraldRoot <> "Kernel/Compiler.wl"];
+PacletDirectoryLoad[DirectoryName[$InputFileName]];
+Needs["MaximilienTirard`APIRouter`"];
 
 Module[{args, sourceDir, outputFile, routes, code},
 
@@ -31,29 +27,29 @@ Module[{args, sourceDir, outputFile, routes, code},
 
   (* Scan file tree -> IR *)
   routes = Catch[
-    Herald`Private`ScanDirectory[sourceDir],
-    Herald`Private`$HeraldError,
-    Function[{val, tag}, (Print["Herald: build failed."]; Exit[1])]
+    MaximilienTirard`APIRouter`Private`ScanDirectory[sourceDir],
+    MaximilienTirard`APIRouter`Private`$APIRouterError,
+    Function[{val, tag}, (Print["APIRouter: build failed."]; Exit[1])]
   ];
 
   If[FailureQ[routes] || routes === $Failed,
-    Print["Herald: build failed."];
+    Print["APIRouter: build failed."];
     Exit[1]
   ];
 
   If[Length[routes] === 0,
-    Print["Herald: warning: no handler files found in ", sourceDir];
+    Print["APIRouter: warning: no handler files found in ", sourceDir];
   ];
 
   (* Compile IR -> URLDispatcher code string *)
   code = Catch[
-    Herald`Private`CompileRoutes[routes, sourceDir],
-    Herald`Private`$HeraldError,
-    Function[{val, tag}, (Print["Herald: build failed."]; Exit[1])]
+    MaximilienTirard`APIRouter`Private`CompileRoutes[routes, sourceDir],
+    MaximilienTirard`APIRouter`Private`$APIRouterError,
+    Function[{val, tag}, (Print["APIRouter: build failed."]; Exit[1])]
   ];
 
   (* Write output *)
   Export[outputFile, code, "String"];
 
-  Print["Herald: wrote ", outputFile, " (", Length[routes], " route(s))"];
+  Print["APIRouter: wrote ", outputFile, " (", Length[routes], " route(s))"];
 ]

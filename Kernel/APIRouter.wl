@@ -1,23 +1,21 @@
-(* Herald.wl - Runtime library
-   Loaded at startup by the API entry point (index.wl).
-   Provides Herald`MethodDispatch and Herald`Endpoint.
+(* APIRouter.wl - Primary context of the MaximilienTirard/APIRouter paclet.
+   Loaded by Needs["MaximilienTirard`APIRouter`"].
+   Exports APIOperation and the APIRouter message head. Method dispatch is private
+   (MaximilienTirard`APIRouter`Private`MethodDispatch); generated router code refers
+   to it by its full name.
 *)
 
-BeginPackage["Herald`"]
+BeginPackage["MaximilienTirard`APIRouter`"]
 
-MethodDispatch::usage =
-  "Herald`MethodDispatch[handlers, pathParams] dispatches the current HTTP request \
-to the handler matching the request method. handlers is an Association mapping HTTP \
-method strings to Functions or Endpoint[spec, fn] values. pathParams is an Association \
-of path parameters, already type-coerced. Returns a 405 response if the method is not \
-handled.";
+APIRouter::usage =
+  "APIRouter is the message head for APIRouter build-time errors and warnings.";
 
-Endpoint::usage =
-  "Herald`Endpoint[spec, handler] wraps a handler Function with a validation spec. \
+APIOperation::usage =
+  "APIOperation[spec, handler] wraps a handler Function with a validation spec. \
 spec is an Association with optional keys \"Query\" and \"Body\". \
 \"Query\" -> <|name -> queryParamSpec, ...|> validates and coerces URL query parameters \
 (merged into the params Association). \"Body\" -> bodySpec validates the JSON request \
-body (available as #Body in the handler). Endpoint[<||>, handler] is valid and applies \
+body (available as #Body in the handler). APIOperation[<||>, handler] is valid and applies \
 no validation beyond plain Function.";
 
 Begin["`Private`"]
@@ -108,7 +106,7 @@ validateQuery[querySpec_Association] :=
      - A plain Association of field specs (extended form, supports per-field
        Required/Default via association form values). All valid Interpreter types
        accepted, including "EmailAddress", "URL", "PhoneNumber", CompoundElement,
-       RepeatingElement, etc. Herald wraps it in CompoundElement automatically.
+       RepeatingElement, etc. APIRouter wraps it in CompoundElement automatically.
      - Any direct Interpreter spec: CompoundElement[...], RepeatingElement[...],
        a type string like "String", etc. *)
 validateBody[bodySpec_] :=
@@ -193,9 +191,9 @@ validationErrorResponse[status_Integer, errors_List] :=
     ExportString[<|"errors" -> errors|>, "RawJSON"],
     <|"StatusCode" -> status, "ContentType" -> "application/json"|>]
 
-(* -- Endpoint dispatch --------------------------------------------------------- *)
+(* -- APIOperation dispatch ------------------------------------------------------ *)
 
-dispatchEndpoint[Endpoint[spec_Association, fn_], pathParams_Association] :=
+dispatchOperation[APIOperation[spec_Association, fn_], pathParams_Association] :=
   Module[{hasQuery = KeyExistsQ[spec, "Query"],
           hasBody  = KeyExistsQ[spec, "Body"],
           queryCoerced, queryErrors, bodyResult, bodyErrors,
@@ -219,11 +217,13 @@ dispatchEndpoint[Endpoint[spec_Association, fn_], pathParams_Association] :=
     ]
   ]
 
-End[]
+(* -- Method dispatch ------------------------------------------------------------ *)
 
-(* -- MethodDispatch ------------------------------------------------------------ *)
-(* Defined in Herald` context (outside Begin/End, inside BeginPackage/EndPackage) *)
-
+(* MethodDispatch[handlers, pathParams] dispatches the current HTTP request to the
+   handler matching the request method. handlers is an Association mapping HTTP
+   method strings to Functions or APIOperation[spec, fn] values. pathParams is an
+   Association of path parameters, already type-coerced. Returns a 405 response with
+   an Allow header if the method is not handled. *)
 MethodDispatch[handlers_Association, pathParams_Association] :=
   Module[{method, handler},
     method  = HTTPRequestData["Method"];
@@ -234,11 +234,18 @@ MethodDispatch[handlers_Association, pathParams_Association] :=
           <|"StatusCode"  -> 405,
             "ContentType" -> "text/plain",
             "Headers"     -> {"Allow" -> StringRiffle[Keys[handlers], ", "]}|>],
-      MatchQ[handler, Endpoint[_Association, _]],
-        Herald`Private`dispatchEndpoint[handler, pathParams],
+      MatchQ[handler, APIOperation[_Association, _]],
+        dispatchOperation[handler, pathParams],
       True,
         handler[pathParams]
     ]
   ]
 
+End[]
+
 EndPackage[]
+
+(* Build-step modules: message registry, file scanner and code-string compiler.
+   They define symbols in MaximilienTirard`APIRouter`Private`. *)
+Get[FileNameJoin[{DirectoryName[$InputFileName], #}]] & /@
+  {"Errors.wl", "FileScanner.wl", "Compiler.wl"};

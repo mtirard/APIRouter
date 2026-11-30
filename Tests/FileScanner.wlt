@@ -1,32 +1,30 @@
-(* FileScanner.wlt \[LongDash] Unit tests for Herald`Private`FileScanner *)
+(* FileScanner.wlt \[LongDash] Unit tests for MaximilienTirard`APIRouter`Private`FileScanner *)
 
-$HeraldRoot = DirectoryName[$InputFileName] <> "../";
-Get[$HeraldRoot <> "Kernel/Herald.wl"];
-Get[$HeraldRoot <> "Kernel/Errors.wl"];
-Get[$HeraldRoot <> "Kernel/FileScanner.wl"];
+PacletDirectoryLoad[FileNameDrop[DirectoryName[$InputFileName], -1]];
+Needs["MaximilienTirard`APIRouter`"];
 
 (* -- ParseFileName ------------------------------------------------------------- *)
 
 VerificationTest[
-  Herald`Private`ParseFileName["index.wl"],
+  MaximilienTirard`APIRouter`Private`ParseFileName["index.wl"],
   "index",
   TestID -> "ParseFileName-index"
 ]
 
 VerificationTest[
-  Herald`Private`ParseFileName["users.wl"],
+  MaximilienTirard`APIRouter`Private`ParseFileName["users.wl"],
   {"literal", "users"},
   TestID -> "ParseFileName-literal"
 ]
 
 VerificationTest[
-  Herald`Private`ParseFileName["[id].wl"],
+  MaximilienTirard`APIRouter`Private`ParseFileName["[id].wl"],
   {"dynamic", "id"},
   TestID -> "ParseFileName-dynamic"
 ]
 
 VerificationTest[
-  Herald`Private`ParseFileName["[postId].wl"],
+  MaximilienTirard`APIRouter`Private`ParseFileName["[postId].wl"],
   {"dynamic", "postId"},
   TestID -> "ParseFileName-dynamic-camel"
 ]
@@ -34,13 +32,13 @@ VerificationTest[
 (* -- ParseDirName -------------------------------------------------------------- *)
 
 VerificationTest[
-  Herald`Private`ParseDirName["[id]"],
+  MaximilienTirard`APIRouter`Private`ParseDirName["[id]"],
   {"dynamic", "id"},
   TestID -> "ParseDirName-dynamic"
 ]
 
 VerificationTest[
-  Herald`Private`ParseDirName["posts"],
+  MaximilienTirard`APIRouter`Private`ParseDirName["posts"],
   {"literal", "posts"},
   TestID -> "ParseDirName-literal"
 ]
@@ -52,8 +50,8 @@ Module[{tmpFile = $TemporaryDirectory <> "/herald_test_bad_handler.wl"},
   Export[tmpFile, "42", "String"];  (* file that evaluates to an Integer *)
   VerificationTest[
     Quiet[
-      Catch[Herald`Private`LoadHandlerFile[tmpFile], Herald`Private`$HeraldError],
-      {Herald::invalidHandler, Herald::handlerLoadFailed}
+      Catch[MaximilienTirard`APIRouter`Private`LoadHandlerFile[tmpFile], MaximilienTirard`APIRouter`Private`$APIRouterError],
+      {APIRouter::invalidHandler, APIRouter::handlerLoadFailed}
     ],
     $Failed,
     TestID -> "LoadHandlerFile-non-association"
@@ -66,8 +64,8 @@ Module[{tmpFile = $TemporaryDirectory <> "/herald_test_bad_method.wl"},
   Export[tmpFile, "<|\"FETCH\" -> Function[{p}, p]|>", "String"];
   VerificationTest[
     Quiet[
-      Catch[Herald`Private`LoadHandlerFile[tmpFile], Herald`Private`$HeraldError],
-      {Herald::unknownMethod}
+      Catch[MaximilienTirard`APIRouter`Private`LoadHandlerFile[tmpFile], MaximilienTirard`APIRouter`Private`$APIRouterError],
+      {APIRouter::unknownMethod}
     ],
     $Failed,
     TestID -> "LoadHandlerFile-unknown-method"
@@ -75,30 +73,30 @@ Module[{tmpFile = $TemporaryDirectory <> "/herald_test_bad_method.wl"},
   DeleteFile[tmpFile]
 ]
 
-(* -- LoadHandlerFile: Endpoint handlers ---------------------------------------- *)
+(* -- LoadHandlerFile: APIOperation handlers ---------------------------------------- *)
 
-(* A valid Endpoint handler should be accepted *)
+(* A valid APIOperation handler should be accepted *)
 Module[{tmpFile = $TemporaryDirectory <> "/herald_test_endpoint_valid.wl"},
   Export[tmpFile,
-    "<|\"GET\" -> Herald`Endpoint[<||>, Function[HTTPResponse[200, \"\"]]]|>",
+    "<|\"GET\" -> MaximilienTirard`APIRouter`APIOperation[<||>, Function[HTTPResponse[200, \"\"]]]|>",
     "String"];
   VerificationTest[
-    AssociationQ[Herald`Private`LoadHandlerFile[tmpFile]],
+    AssociationQ[MaximilienTirard`APIRouter`Private`LoadHandlerFile[tmpFile]],
     True,
     TestID -> "LoadHandlerFile-endpoint-valid"
   ];
   DeleteFile[tmpFile]
 ]
 
-(* An Endpoint with a non-Association spec should throw *)
+(* An APIOperation with a non-Association spec should throw *)
 Module[{tmpFile = $TemporaryDirectory <> "/herald_test_endpoint_badspec.wl"},
   Export[tmpFile,
-    "<|\"GET\" -> Herald`Endpoint[\"notanassoc\", Function[HTTPResponse[200, \"\"]]]|>",
+    "<|\"GET\" -> MaximilienTirard`APIRouter`APIOperation[\"notanassoc\", Function[HTTPResponse[200, \"\"]]]|>",
     "String"];
   VerificationTest[
     Quiet[
-      Catch[Herald`Private`LoadHandlerFile[tmpFile], Herald`Private`$HeraldError],
-      {Herald::invalidEndpointSpec}
+      Catch[MaximilienTirard`APIRouter`Private`LoadHandlerFile[tmpFile], MaximilienTirard`APIRouter`Private`$APIRouterError],
+      {APIRouter::invalidOperationSpec}
     ],
     $Failed,
     TestID -> "LoadHandlerFile-endpoint-invalid-spec"
@@ -114,8 +112,8 @@ Module[{tmpDir = $TemporaryDirectory <> "/herald_test_ambiguous/"},
   Export[tmpDir <> "[slug].wl", "<|\"GET\" -> Function[{p}, p]|>", "String"];
   VerificationTest[
     Quiet[
-      Catch[Herald`Private`ScanDirectory[tmpDir], Herald`Private`$HeraldError],
-      {Herald::ambiguousDynamic}
+      Catch[MaximilienTirard`APIRouter`Private`ScanDirectory[tmpDir], MaximilienTirard`APIRouter`Private`$APIRouterError],
+      {APIRouter::ambiguousDynamic}
     ],
     $Failed,
     TestID -> "ScanDirectory-ambiguous-dynamic"
@@ -132,7 +130,7 @@ Module[{tmpDir = $TemporaryDirectory <> "/herald_test_happy/"},
   Export[tmpDir <> "[id]/index.wl",  "<|\"GET\" -> Function[{p}, \"item\"]|>",   "String"];
 
   VerificationTest[
-    Module[{routes = Herald`Private`ScanDirectory[tmpDir]},
+    Module[{routes = MaximilienTirard`APIRouter`Private`ScanDirectory[tmpDir]},
       {Length[routes], Map[First, routes]}
     ],
     {2, {"/", "/{id}"}},

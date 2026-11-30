@@ -5,7 +5,7 @@
    Association of request properties keeps it, so sendRequest converts the
    HTTPRequest to that form before dispatching. *)
 
-BeginPackage["HeraldTests`"]
+BeginPackage["APIRouterTests`"]
 
 sendRequest::usage =
   "sendRequest[dispatcher, HTTPRequest[...]] runs the request through dispatcher with \

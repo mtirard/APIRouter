@@ -1,20 +1,21 @@
 #!/usr/bin/env wolframscript
-(* RunTests.wl \[LongDash] Herald test runner. *)
+(* RunTests.wl \[LongDash] APIRouter test runner. *)
 
-$HeraldRoot = DirectoryName[$InputFileName] <> "../";
+$APIRouterRoot = FileNameDrop[DirectoryName[$InputFileName], -1];
 
-Get[$HeraldRoot <> "Kernel/Herald.wl"];
-Get[$HeraldRoot <> "Kernel/Errors.wl"];
-Get[$HeraldRoot <> "Kernel/FileScanner.wl"];
-Get[$HeraldRoot <> "Kernel/Compiler.wl"];
+PacletDirectoryLoad[$APIRouterRoot];
+Needs["MaximilienTirard`APIRouter`"];
 
 Needs["MUnit`"]  (* Wolfram's unit testing framework *)
 
-results = TestReport[{
-  $HeraldRoot <> "Tests/FileScanner.wlt",
-  $HeraldRoot <> "Tests/Compiler.wlt",
-  $HeraldRoot <> "Tests/Runtime.wlt"
-}];
+results = TestReport[
+  FileNameJoin[{$APIRouterRoot, "Tests", #}] & /@ {
+    "Paclet.wlt",
+    "FileScanner.wlt",
+    "Compiler.wlt",
+    "Runtime.wlt"
+  }
+];
 
 Print["Tests passed: ", results["TestsSucceededCount"]];
 Print["Tests failed: ", results["TestsFailedCount"]];

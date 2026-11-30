@@ -9,7 +9,7 @@
       <|"Content-Type" -> "application/json"|>]
   ],
 
-  "PUT" -> Endpoint[
+  "PUT" -> APIOperation[
     <|"Body" -> <|
       "name"  -> "String",
       "email" -> <|"Interpreter" -> "EmailAddress", "Required" -> False|>
