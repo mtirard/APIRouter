@@ -1,21 +1,17 @@
 # APIRouter
 
-A route-table library for JSON APIs on Wolfram Web Engine (WWE).
+APIRouter is a Wolfram Language paclet which facilitates development of RESTful JSON API backends through declarative route tables, targetting Wolfram Web Engine (WWE) deployments.
 
-You write the API as a WL list of `path -> <|method -> handler|>` rules. `APIRouter[routes]` returns a standard `URLDispatcher`, built in the serving kernel. There is no build step and no generated file.
+APIs are declared as a WL list of `path -> <|method -> handler|>` rules. These are then given to `APIRouter[routes]` which returns a standard `URLDispatcher`. They can also be used to generate an `OpenAPISpecification`.
 
-The router:
+The `APIRouter` takes on the following responsibilities:
 
-- anchors every path pattern, so `/users` never matches `/users/42/anything`
-- orders routes by specificity, so `/users/me` wins over `/users/{id}` whatever the list order
-- takes typed path parameters (`{id:Integer}`) and passes them to the handler coerced
-- dispatches on HTTP method and answers 405 with an `Allow` header for unhandled methods
-- validates query parameters and JSON bodies declared with `APIOperation`
+- matches each request to exactly one route
+- matches on HTTP method and answers 405 with an `Allow` header for unhandled methods (so two handlers can match on the same route but for different request methods)
+- extracts, validates, and coerces query parameters, path parameters, and JSON bodies into one `Association` which is passed to a handler
 - converts handler return values to responses (Association/List → JSON, `Null` → 204)
 - detects route conflicts when the router is built
-- generates an OpenAPI 3.1 document from the same route table
-
-Paclet: `MaximilienTirard/APIRouter`. Context: ``MaximilienTirard`APIRouter` ``.
+- generates OpenAPI 3.1 specification documents from a route table
 
 ## Quick Start
 
