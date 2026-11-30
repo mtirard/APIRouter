@@ -60,11 +60,13 @@ whose kernels can load both paclets (see README.md, "Local Workflow").
 
 ## Architecture
 
-1. **Flatten** (`Router.wl`, `flattenRoutes`): nested route list → flat IR, one entry
-   per leaf route: `<|"Path", "Segments", "Handlers"|>`
-2. **Validate** (`entryFailures`): Failures for invalid entries, duplicate paths,
-   conflicting dynamic segment names, unknown types/methods, invalid handlers and
-   malformed `APIOperation` specs
+1. **Flatten** (`Router.wl`, `flattenRoutes`): nested route list → flat IR of route
+   items: one entry `<|"Path", "Segments", "Handlers"|>` per leaf route, and an
+   `invalidRoute[path, item]` marker per table item that is not a route rule
+2. **Validate** (`validateRouteItems`, checks in `routeItemFailures`, which
+   `APIRouterValidate` also returns): Failures for invalid route items, duplicate
+   paths, conflicting dynamic segment names, paths differing only in dynamic segment
+   types, unknown types/methods, invalid handlers and malformed `APIOperation` specs
 3. **Sort** (`sortEntries`): specificity order, independent of list order
 4. **Generate** (`entryRule`): one anchored `RuleDelayed` per entry; the evaluated
    handler Association is injected with `With`; path-param coercion happens in the

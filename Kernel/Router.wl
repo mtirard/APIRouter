@@ -1,15 +1,18 @@
 (* Router.wl - Builds the URLDispatcher returned by APIRouter[routes].
 
    Pipeline, one function per step:
-     flattenRoutes   route table           -> list of route entries (the IR)
-     validateEntries entries               -> entries (rejects invalid tables)
-     sortEntries     entries               -> entries in matching order
-     entryRule       entry                 -> RuleDelayed[pattern, dispatch]
+     flattenRoutes      route table  -> list of route items (the IR)
+     validateRouteItems route items  -> route entries (rejects invalid tables)
+     sortEntries        entries      -> entries in matching order
+     entryRule          entry        -> RuleDelayed[pattern, dispatch]
 
-   IR: a flat list of route entries, one per leaf route. An entry is an Association
+   IR: a flat list of route items. A route item is either a route entry, one per
+   leaf route, an Association
      <|"Path"     -> "/users/{id:Integer}",
        "Segments" -> {{"literal", "users"}, {"dynamic", "id", "Integer"}},
        "Handlers" -> <|"GET" -> ..., "DELETE" -> ...|>|>
+   or an invalidRoute[path, item] marker for a table item that is not a route rule.
+   routeItemFailures checks the IR; APIRouterValidate returns its Failures.
 
    The dispatcher is built as an expression: the evaluated handler Association is
    injected into the held right side of each rule with With. No code strings.
@@ -311,25 +314,25 @@ ambiguousFailures[entries_List] :=
 
 (* -- All checks *)
 
-entryFailures[items_List] :=
-  With[{entries = Cases[items, _Association]},
+routeItemFailures[routeItems_List] :=
+  With[{entries = Cases[routeItems, _Association]},
     Join[
-      Cases[items, invalidRoute[path_, item_] :>
+      Cases[routeItems, invalidRoute[path_, item_] :>
         routeFailure["invalidRoute", <|"Path" -> path|>, {Short[InputForm[item], 2]}]],
       duplicateFailures[entries],
       ambiguousFailures[entries],
       Join @@ Map[Join[typeFailures[#], methodFailures[#]] &, entries]]]
 
-(* entries when the table is valid. Otherwise issues each problem's message and
-   Throws the Failures to $APIRouterError; APIRouter catches them and serves the
+(* The route entries when the table is valid. Otherwise issues each problem's
+   message and Throws to $APIRouterError; APIRouter catches the Throw and serves the
    fallback router. *)
-validateEntries[entries_List] :=
-  With[{failures = entryFailures[entries]},
-    If[failures === {}, entries,
+validateRouteItems[routeItems_List] :=
+  With[{failures = routeItemFailures[routeItems]},
+    If[failures === {}, routeItems,
       Scan[APIRouterWarn[First[#], Sequence @@ #["MessageParameters"]] &, failures];
       APIRouterError["invalidRouter", Length[failures]]]]
 
-APIRouterValidate[routes_] := entryFailures[flattenRoutes[routes]]
+APIRouterValidate[routes_] := routeItemFailures[flattenRoutes[routes]]
 
 (* -- Sort ---------------------------------------------------------------------- *)
 
@@ -383,18 +386,18 @@ entryRule[entry_Association] :=
 
 (* -- APIRouter ----------------------------------------------------------------- *)
 
-(* An invalid table never yields a partial route set: validateEntries Throws to
+(* An invalid table never yields a partial route set: validateRouteItems Throws to
    $APIRouterError, and any Throw during construction is caught here and replaced by
    a router that answers every request with a JSON 500. The inner Catch takes tagged
    Throws; the outer Catch takes untagged ones, told apart from a normal result by
-   the "Built" marker. A Throw not from validateEntries has issued no message yet,
+   the "Built" marker. A Throw not from validateRouteItems has issued no message yet,
    so it is reported with APIRouter::uncaughtThrow. *)
 APIRouter[routes_] :=
   Replace[
     Catch[{"Built",
       Catch[
         URLDispatcher[
-          entryRule /@ sortEntries[validateEntries[flattenRoutes[routes]]]],
+          entryRule /@ sortEntries[validateRouteItems[flattenRoutes[routes]]]],
         _,
         fallbackRouter]}],
     {{"Built", router_} :> router,

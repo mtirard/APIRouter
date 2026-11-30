@@ -13,8 +13,8 @@ rules path -> <|method -> handler, ...|>. path is a string such as \"/users\" or
 \"/users/{id:Integer}\"; {param} segments match one path segment and {param:Type} \
 restricts and coerces it, with Type one of String (default), Integer, Number, Boolean, \
 UUID. Every pattern is anchored to the whole path. method is an HTTP method string; \
-handler is a Function, a symbol or an APIOperation, called with an Association of \
-path parameters. A request with an unhandled method gets 405 with an Allow header. \
+handler is a Function, a user-defined symbol or an APIOperation, called with an \
+Association of path parameters. A request with an unhandled method gets 405 with an Allow header. \
 A handler's return value becomes the response: an Association or List is sent as JSON, \
 Null as 204 with no body, and an HTTPResponse unchanged; anything else (including a \
 String) gives 500 and an APIRouter::badReturn message.";
