@@ -7,7 +7,6 @@ See README.md for usage and VISION.md for rationale and design decisions.
 ## Project Structure
 
 ```
-PacletInfo.wl            Paclet manifest
 Kernel/
   APIRouter.wl           Primary context: usage messages, APIOperation validation,
                          return-value conversion, private MethodDispatch
@@ -25,14 +24,9 @@ Tests/
   Validation.wlt         APIRouterValidate and the 500 fallback router
   OpenAPI.wlt            OpenAPI document skeleton
   OpenAPISchemas.wlt     OpenAPI query/body/response schemas
-examples/
-  simple-api/
-    SimpleAPI/           Example project paclet (exports $Routes and $Router)
-      PacletInfo.wl
-      Kernel/SimpleAPI.wl
-      Tests/SimpleAPI.wlt
-    active/
-      index.wl           Two-line WWE endpoint file (goes under the WWE Active root)
+examples/simple-api/
+  SimpleAPI/             Example project paclet (exports $Routes and $Router), with its own Tests/
+  active/index.wl        Two-line WWE endpoint file (goes under the WWE Active root)
 ```
 
 ## How to Run
@@ -79,94 +73,15 @@ Integration: serve `examples/simple-api/active/index.wl` from a WWE Docker conta
 - How paclets reach the serving kernel is a deployment concern, not part of APIRouter
 - Strings returned by handlers are not converted (plain text vs JSON is ambiguous)
 
-## Handlers
+## Handlers, APIOperation, Return Values, OpenAPI
 
-A handler is a `Function`, a user-defined symbol (not a `System` symbol such as `Null`), or `APIOperation[spec, fn]` with `fn` one of those. It receives one Association: path params (coerced), coerced query params, and the validated body under `"Body"`. Test one in isolation by calling it with an Association: `handler[<|"id" -> 42|>]`.
+README.md documents these; read it before changing them. Details the README leaves out:
 
-## APIOperation
-
-`APIOperation[spec, fn]` wraps a handler with a validation spec. `spec` is an Association:
-
-```wl
-APIOperation[
-  <|"Query"  -> <|queryParamName -> queryParamSpec, ...|>,
-    "Body"   -> bodySpec,
-    "Status" -> 201|>,
-  Function[...]]
-```
-
-All keys are optional; `APIOperation[<||>, fn]` is valid. `"Status"` sets the status of a JSON response built from an Association or List return value (default 200). The keys `"Summary"`, `"Description"`, `"Tags"`, `"OperationId"`, `"Path"` (path-param descriptions) and `"Responses"` are OpenAPI metadata, ignored at request time. Any other key is a route validation error, as are `"Query"`, `"Body"` and `"Responses"` values outside the forms below. `Interpreter` type names must be in `$InterpreterTypes`.
-
-**Query param spec forms** (curated vocab + `Restricted`; values are always URL strings):
-
-```wl
-"Integer"                             (* required *)
-"Integer" -> 1                        (* optional, default 1 *)
-Restricted["Integer", {1, 100}]       (* required, range-restricted *)
-Restricted["String", {{"a", "b"}}]    (* required, enum-restricted *)
-Restricted["Integer", {1,100}] -> 20  (* optional restricted with default *)
-<|"Interpreter" -> "Integer",
-  "Required"    -> False,
-  "Default"     -> 1,
-  "Help"        -> "Page number"|>    (* association form, mirrors APIFunction *)
-```
-
-Coerced query params are merged into the params Association alongside path params. `"Body"` is reserved and cannot be a query param name.
-
-**Body spec forms** (full `Interpreter`; body is already parsed JSON):
-
-```wl
-(* Plain Association — extended form, supports per-field Required/Default *)
-<|"name"  -> "String",
-  "email" -> "EmailAddress",
-  "age"   -> <|"Interpreter" -> "Integer", "Required" -> False|>|>
-
-(* Direct Interpreter spec — arbitrary nesting *)
-CompoundElement[<|
-  "name"  -> "String",
-  "tags"  -> RepeatingElement["String"],
-  "addr"  -> CompoundElement[<|"city" -> "String"|>]
-|>]
-```
-
-**Named slot access:**
-
-```wl
-#id          (* path param "id" *)
-#page        (* coerced query param "page" *)
-#Body        (* validated body association *)
-#Body["name"] (* field within body *)
-```
-
-**Validation errors** return 422 (or 400 for unparsable JSON body) with a list of all errors:
-
-```json
-{
-  "errors": [
-    { "source": "query", "param": "page", "message": "..." },
-    { "source": "body", "param": "email", "message": "..." }
-  ]
-}
-```
-
-## Handler Return Values
-
-The router converts what a handler returns:
-
-- Association or List → JSON body, `application/json`, status from the operation spec's `"Status"` key (default 200; plain `Function` handlers always 200)
-- `Null` → 204, empty body, no `Content-Type` header
-- valid `HTTPResponse` → passed through unchanged
-- anything else (including a String, or a value `ExportString[..., "RawJSON"]` rejects) → JSON 500 plus an `APIRouter::badReturn` warning. Strings are not converted because they could be plain text or JSON; wrap them in `HTTPResponse` yourself
-
-## OpenAPI
-
-`OpenAPISpecification[routes, info]` maps the same route table to an OpenAPI 3.1 document. It is served as an ordinary route whose handler returns it; there is no router option.
-
-- Paths in `{param}` form; typed path params map to `integer`, `number`, `boolean`, `string` (+ `format: uuid`)
-- `"Query"` specs → `in: query` parameters (`required`, `default`, `Restricted` → `minimum`/`maximum` or `enum`, `"Help"` → `description`)
-- `"Body"` → `requestBody` JSON Schema. Mapped Interpreter types: String, Integer, Number, Boolean, EmailAddress (`format: email`), `Restricted`, `CompoundElement` (object), `RepeatingElement` (array). Plain-Association fields are `required` unless `"Required" -> False` or a `"Default"` is given; direct `CompoundElement` fields are not required (Interpreter passes absent fields as `Missing["NoInput"]`). Any other type → `{}` with the type in `description`, plus an `APIRouter::unmappedInterpreter` warning
-- `"Responses" -> <|status -> bodySpec|>` → response schemas (`Null` for no body); documentation only, outgoing bodies are not checked
-- success response at `"Status"` (default 200; without `"Status"`, a declared 2xx replaces 200); 400/422 with the `errors` envelope schema when `"Body"`/`"Query"` is present; 405 always
+- Plain `Function` handlers always return 200 for an Association or List; only `APIOperation`'s `"Status"` changes it
+- `Null` → 204 with no `Content-Type` header. A value `ExportString[..., "RawJSON"]` rejects → JSON 500 plus `APIRouter::badReturn`
+- `Interpreter` type names in `"Query"`/`"Body"` must be in `$InterpreterTypes`
+- OpenAPI `required`: plain-Association body fields are required unless `"Required" -> False` or a `"Default"` is given; direct `CompoundElement` fields are not required (Interpreter passes absent fields as `Missing["NoInput"]`). An unmapped type becomes `{}` with the type in `description`
+- OpenAPI responses: success at `"Status"` (default 200; without `"Status"`, a declared 2xx replaces 200); 400/422 with the `errors` envelope schema only when `"Body"` or `"Query"` is present; 405 always
 
 ## Testing
 
