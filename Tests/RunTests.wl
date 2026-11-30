@@ -11,8 +11,7 @@ Needs["MUnit`"]  (* Wolfram's unit testing framework *)
 results = TestReport[
   FileNameJoin[{$APIRouterRoot, "Tests", #}] & /@ {
     "Paclet.wlt",
-    "FileScanner.wlt",
-    "Compiler.wlt",
+    "Router.wlt",
     "Runtime.wlt"
   }
 ];

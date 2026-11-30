@@ -1,21 +1,20 @@
-(* Runtime.wlt - end-to-end tests of MaximilienTirard`APIRouter`Private`MethodDispatch through GenerateHTTPResponse *)
+(* Runtime.wlt - method dispatch and APIOperation validation of an APIRouter
+   dispatcher, through GenerateHTTPResponse *)
 
 PacletDirectoryLoad[FileNameDrop[DirectoryName[$InputFileName], -1]];
 Needs["MaximilienTirard`APIRouter`"];
 Get[FileNameJoin[{DirectoryName[$InputFileName], "HTTPTestHelpers.wl"}]];
 
-usersDispatcher = URLDispatcher[{
-  StartOfString ~~ "/users" ~~ EndOfString :>
-    MaximilienTirard`APIRouter`Private`MethodDispatch[
-      <|"GET" -> MaximilienTirard`APIRouter`APIOperation[
-          <|"Query" -> <|"page" -> "Integer" -> 1|>|>,
-          HTTPResponse[ExportString[<|"page" -> #page|>, "RawJSON"],
-            <|"ContentType" -> "application/json"|>] &],
-        "POST" -> MaximilienTirard`APIRouter`APIOperation[
-          <|"Body" -> <|"name" -> "String"|>|>,
-          HTTPResponse[ExportString[<|"name" -> #Body["name"]|>, "RawJSON"],
-            <|"StatusCode" -> 201, "ContentType" -> "application/json"|>] &]|>,
-      <||>]
+usersDispatcher = APIRouter[{
+  "/users" -> <|
+    "GET" -> APIOperation[
+      <|"Query" -> <|"page" -> "Integer" -> 1|>|>,
+      HTTPResponse[ExportString[<|"page" -> #page|>, "RawJSON"],
+        <|"ContentType" -> "application/json"|>] &],
+    "POST" -> APIOperation[
+      <|"Body" -> <|"name" -> "String"|>|>,
+      HTTPResponse[ExportString[<|"name" -> #Body["name"]|>, "RawJSON"],
+        <|"StatusCode" -> 201, "ContentType" -> "application/json"|>] &]|>
 }];
 
 (* -- 405 ----------------------------------------------------------------------- *)

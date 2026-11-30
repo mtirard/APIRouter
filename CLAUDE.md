@@ -9,32 +9,22 @@ See VISION.md for full rationale and design decisions.
 
 ```
 PacletInfo.wl            Paclet manifest
-build.wl                 CLI entry point: source -> _router.wl
 Kernel/
-  Herald.wl              Runtime library (``Herald`MethodDispatch`` only)
-  Errors.wl              Message definitions + HeraldError/HeraldWarn helpers
-  FileScanner.wl         File tree -> flat IR list
-  Compiler.wl            Flat IR list -> URLDispatcher WL code string
+  APIRouter.wl           Primary context: APIOperation, private MethodDispatch
+  Router.wl              APIRouter[routes]: route table -> URLDispatcher expression
+  Errors.wl              Message definitions + APIRouterError/APIRouterWarn helpers
 Tests/
   RunTests.wl            Test runner
-  FileScanner.wlt        Unit tests for FileScanner
-  Compiler.wlt           Unit tests for Compiler
-  Runtime.wlt            End-to-end runtime tests via GenerateHTTPResponse
+  Paclet.wlt             Paclet identity and public surface
+  Router.wlt             APIRouter end-to-end tests via GenerateHTTPResponse
+  Runtime.wlt            Method dispatch / APIOperation validation tests
   HTTPTestHelpers.wl     sendRequest helper for end-to-end tests
 examples/
   simple-api/
-    api/                 Example API source tree
-    index.wl             Human-authored entry point (loads Herald + _router.wl)
-    _router.wl           Pre-built example output
+    index.wl             WWE endpoint file with an inline route table
 ```
 
 ## How to Run
-
-Build router from file tree:
-
-```bash
-wolframscript -file build.wl -- examples/simple-api/api/ examples/simple-api/_router.wl
-```
 
 Run all tests:
 

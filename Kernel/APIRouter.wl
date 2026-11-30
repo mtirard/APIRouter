@@ -1,14 +1,19 @@
 (* APIRouter.wl - Primary context of the MaximilienTirard/APIRouter paclet.
    Loaded by Needs["MaximilienTirard`APIRouter`"].
-   Exports APIOperation and the APIRouter message head. Method dispatch is private
-   (MaximilienTirard`APIRouter`Private`MethodDispatch); generated router code refers
-   to it by its full name.
+   Exports APIRouter and APIOperation. Method dispatch is private
+   (MaximilienTirard`APIRouter`Private`MethodDispatch).
 *)
 
 BeginPackage["MaximilienTirard`APIRouter`"]
 
 APIRouter::usage =
-  "APIRouter is the message head for APIRouter build-time errors and warnings.";
+  "APIRouter[routes] returns a URLDispatcher for the route table routes, a list of \
+rules path -> <|method -> handler, ...|>. path is a string such as \"/users\" or \
+\"/users/{id:Integer}\"; {param} segments match one path segment and {param:Type} \
+restricts and coerces it, with Type one of String (default), Integer, Number, Boolean, \
+UUID. Every pattern is anchored to the whole path. method is an HTTP method string; \
+handler is a Function, a symbol or an APIOperation, called with an Association of \
+path parameters. A request with an unhandled method gets 405 with an Allow header.";
 
 APIOperation::usage =
   "APIOperation[spec, handler] wraps a handler Function with a validation spec. \
@@ -245,7 +250,7 @@ End[]
 
 EndPackage[]
 
-(* Build-step modules: message registry, file scanner and code-string compiler.
-   They define symbols in MaximilienTirard`APIRouter`Private`. *)
+(* Message registry and router construction. They define symbols in
+   MaximilienTirard`APIRouter`Private`. *)
 Get[FileNameJoin[{DirectoryName[$InputFileName], #}]] & /@
-  {"Errors.wl", "FileScanner.wl", "Compiler.wl"};
+  {"Errors.wl", "Router.wl"};
