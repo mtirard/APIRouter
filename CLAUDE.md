@@ -19,6 +19,8 @@ Tests/
   RunTests.wl            Test runner
   FileScanner.wlt        Unit tests for FileScanner
   Compiler.wlt           Unit tests for Compiler
+  Runtime.wlt            End-to-end runtime tests via GenerateHTTPResponse
+  HTTPTestHelpers.wl     sendRequest helper for end-to-end tests
 examples/
   simple-api/
     api/                 Example API source tree
@@ -163,8 +165,14 @@ The validated body is available as `#Body` (PascalCase, reserved slot name).
 ## WL Conventions
 
 - Functional style throughout; avoid mutation
-- `HTTPResponse[status, body, headers]` for all responses
-- `ExportString[expr, "RawJSON"]` for JSON bodies; `<|"Content-Type" -> "application/json"|>` in headers
+- Build responses as `HTTPResponse[body, <|"StatusCode" -> s, "ContentType" -> type, "Headers" -> {name -> value, ...}|>]`.
+  `HTTPResponse[status, body, headers]` is invalid: it does not evaluate to a response and is
+  served as a 200 `text/plain` dump of the unevaluated expression
+- `ExportString[expr, "RawJSON"]` for JSON bodies, with `"ContentType" -> "application/json"`
+  in the metadata. `None` cannot be exported to JSON; use `Null` for JSON `null`
+- Test a dispatcher end to end in a plain kernel with `HeraldTests`sendRequest[dispatcher, HTTPRequest[...]]`
+  (`Tests/HTTPTestHelpers.wl`). Do not call `GenerateHTTPResponse[dispatcher, HTTPRequest[...]]`
+  directly: it drops the request body
 - For raw body access outside `Endpoint`: `ImportString[HTTPRequestData["Body"], "RawJSON"]`
 - Error handling in build step uses `Throw`/`Catch` with tag ``Herald`Private`$HeraldError``
 - All `Message` calls go through `HeraldError` (fatal) or `HeraldWarn` (non-fatal)

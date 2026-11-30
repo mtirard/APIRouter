@@ -12,7 +12,8 @@ Needs["MUnit`"]  (* Wolfram's unit testing framework *)
 
 results = TestReport[{
   $HeraldRoot <> "Tests/FileScanner.wlt",
-  $HeraldRoot <> "Tests/Compiler.wlt"
+  $HeraldRoot <> "Tests/Compiler.wlt",
+  $HeraldRoot <> "Tests/Runtime.wlt"
 }];
 
 Print["Tests passed: ", results["TestsSucceededCount"]];

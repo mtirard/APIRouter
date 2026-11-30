@@ -100,7 +100,9 @@ validateQuery[querySpec_Association] :=
 
 (* Validate and coerce the JSON request body against bodySpec.
    Returns {coercedBody, errorList}.
-   coercedBody is Missing[] when there are errors.
+   coercedBody is Missing["UnparsableJSON"] when the body is not valid JSON,
+   and Missing[] when it fails validation. Error "param" is Null (JSON null)
+   for errors that concern the body as a whole.
 
    bodySpec can be:
      - A plain Association of field specs (extended form, supports per-field
@@ -117,8 +119,8 @@ validateBody[bodySpec_] :=
       <||>,
       Module[{p = Quiet[Check[ImportString[rawBody, "RawJSON"], $Failed]]},
         If[p === $Failed || FailureQ[p],
-          Return[{Missing[],
-            {<|"source" -> "body", "param" -> None,
+          Return[{Missing["UnparsableJSON"],
+            {<|"source" -> "body", "param" -> Null,
                "message" -> "Request body is not valid JSON"|>}}]
         ];
         p
@@ -172,13 +174,24 @@ validateBody[bodySpec_] :=
         Module[{result = Quiet[Interpreter[bodySpec][parsed]]},
           If[FailureQ[result],
             {Missing[],
-              {<|"source" -> "body", "param" -> None,
+              {<|"source" -> "body", "param" -> Null,
                  "message" -> result["Message"]|>}},
             {result, {}}
           ]
         ]
     ]
   ]
+
+(* -- Error responses ----------------------------------------------------------- *)
+
+(* JSON error envelope <|"errors" -> {<|"source", "param", "message"|>, ...}|>.
+   HTTPResponse takes the body first and the status in the metadata Association;
+   HTTPResponse[status, body, ...] does not evaluate to a response and is served
+   as a 200 text/plain dump of the unevaluated expression. *)
+validationErrorResponse[status_Integer, errors_List] :=
+  HTTPResponse[
+    ExportString[<|"errors" -> errors|>, "RawJSON"],
+    <|"StatusCode" -> status, "ContentType" -> "application/json"|>]
 
 (* -- Endpoint dispatch --------------------------------------------------------- *)
 
@@ -193,10 +206,12 @@ dispatchEndpoint[Endpoint[spec_Association, fn_], pathParams_Association] :=
       If[hasBody,  validateBody[spec["Body"]],  {Missing[], {}}];
 
     allErrors = Join[queryErrors, bodyErrors];
-    If[allErrors =!= {},
-      HTTPResponse[422,
-        ExportString[<|"errors" -> allErrors|>, "RawJSON"],
-        <|"Content-Type" -> "application/json"|>],
+    Which[
+      bodyResult === Missing["UnparsableJSON"],
+        validationErrorResponse[400, allErrors],
+      allErrors =!= {},
+        validationErrorResponse[422, allErrors],
+      True,
       (* Merge path params + coerced query params; body at "Body" key *)
       mergedParams = Join[pathParams, queryCoerced];
       If[hasBody, mergedParams = Append[mergedParams, "Body" -> bodyResult]];
@@ -215,9 +230,10 @@ MethodDispatch[handlers_Association, pathParams_Association] :=
     handler = Lookup[handlers, method, Missing["KeyAbsent", method]];
     Which[
       MissingQ[handler],
-        HTTPResponse[405, "Method Not Allowed",
-          <|"Content-Type" -> "text/plain",
-            "Allow"        -> StringRiffle[Keys[handlers], ", "]|>],
+        HTTPResponse["Method Not Allowed",
+          <|"StatusCode"  -> 405,
+            "ContentType" -> "text/plain",
+            "Headers"     -> {"Allow" -> StringRiffle[Keys[handlers], ", "]}|>],
       MatchQ[handler, Endpoint[_Association, _]],
         Herald`Private`dispatchEndpoint[handler, pathParams],
       True,
