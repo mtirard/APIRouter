@@ -13,11 +13,16 @@ rules path -> <|method -> handler, ...|>. path is a string such as \"/users\" or
 restricts and coerces it, with Type one of String (default), Integer, Number, Boolean, \
 UUID. Every pattern is anchored to the whole path. method is an HTTP method string; \
 handler is a Function, a symbol or an APIOperation, called with an Association of \
-path parameters. A request with an unhandled method gets 405 with an Allow header.";
+path parameters. A request with an unhandled method gets 405 with an Allow header. \
+A handler's return value becomes the response: an Association or List is sent as JSON, \
+Null as 204 with no body, and an HTTPResponse unchanged; anything else (including a \
+String) gives 500 and an APIRouter::badReturn message.";
 
 APIOperation::usage =
   "APIOperation[spec, handler] wraps a handler Function with a validation spec. \
-spec is an Association with optional keys \"Query\" and \"Body\". \
+spec is an Association with optional keys \"Query\", \"Body\" and \"Status\". \
+\"Status\" -> code sets the status of a JSON response built from an Association or \
+List return value (default 200). \
 \"Query\" -> <|name -> queryParamSpec, ...|> validates and coerces URL query parameters \
 (merged into the params Association). \"Body\" -> bodySpec validates the JSON request \
 body (available as #Body in the handler). APIOperation[<||>, handler] is valid and applies \
@@ -222,6 +227,38 @@ dispatchOperation[APIOperation[spec_Association, fn_], pathParams_Association] :
     ]
   ]
 
+(* -- Return-value conversion ---------------------------------------------------- *)
+
+(* toResponse[status, result] turns a handler's return value into an HTTPResponse:
+     Association or List  JSON body, application/json, with the given status
+     Null                 204, empty body, no Content-Type header
+     valid HTTPResponse   unchanged
+     anything else        500 plus an APIRouter::badReturn warning
+   Strings are deliberately not converted: a String could be meant as plain text
+   or as JSON. A valid HTTPResponse is one that reports an integer status code;
+   forms such as HTTPResponse[404, body] stay unevaluated and do not. *)
+toResponse[status_Integer, result_ /; AssociationQ[result] || ListQ[result]] :=
+  With[{json = Quiet[ExportString[result, "RawJSON"]]},
+    If[StringQ[json],
+      HTTPResponse[json,
+        <|"StatusCode" -> status, "ContentType" -> "application/json"|>],
+      badReturnResponse[result]
+    ]
+  ]
+toResponse[_, Null] :=
+  HTTPResponse["", <|"StatusCode" -> 204, "ContentType" -> None|>]
+toResponse[_, result_HTTPResponse] /; IntegerQ[Quiet[result["StatusCode"]]] :=
+  result
+toResponse[_, result_] :=
+  badReturnResponse[result]
+
+badReturnResponse[result_] := (
+  APIRouterWarn["badReturn", HTTPRequestData["Method"], HTTPRequestData["PathString"],
+    Short[InputForm[result], 2]];
+  HTTPResponse[ExportString[<|"error" -> "Internal Server Error"|>, "RawJSON"],
+    <|"StatusCode" -> 500, "ContentType" -> "application/json"|>]
+)
+
 (* -- Method dispatch ------------------------------------------------------------ *)
 
 (* MethodDispatch[handlers, pathParams] dispatches the current HTTP request to the
@@ -240,9 +277,10 @@ MethodDispatch[handlers_Association, pathParams_Association] :=
             "ContentType" -> "text/plain",
             "Headers"     -> {"Allow" -> StringRiffle[Keys[handlers], ", "]}|>],
       MatchQ[handler, APIOperation[_Association, _]],
-        dispatchOperation[handler, pathParams],
+        toResponse[Lookup[First[handler], "Status", 200],
+          dispatchOperation[handler, pathParams]],
       True,
-        handler[pathParams]
+        toResponse[200, handler[pathParams]]
     ]
   ]
 
