@@ -9,14 +9,15 @@ Needs["MaximilienTirard`APIRouter`"];
 Needs["MUnit`"]  (* Wolfram's unit testing framework *)
 
 results = TestReport[
-  FileNameJoin[{$APIRouterRoot, "Tests", #}] & /@ {
-    "Paclet.wlt",
-    "Router.wlt",
-    "Routing.wlt",
-    "Responses.wlt",
-    "Runtime.wlt",
-    "Validation.wlt",
-    "OpenAPI.wlt"
+  FileNameJoin[Prepend[#, $APIRouterRoot]] & /@ {
+    {"Tests", "Paclet.wlt"},
+    {"Tests", "Router.wlt"},
+    {"Tests", "Routing.wlt"},
+    {"Tests", "Responses.wlt"},
+    {"Tests", "Runtime.wlt"},
+    {"Tests", "Validation.wlt"},
+    {"Tests", "OpenAPI.wlt"},
+    {"examples", "simple-api", "SimpleAPI", "Tests", "SimpleAPI.wlt"}
   }
 ];
 
