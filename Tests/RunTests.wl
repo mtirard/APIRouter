@@ -16,7 +16,8 @@ results = TestReport[
     "Responses.wlt",
     "Runtime.wlt",
     "Validation.wlt",
-    "OpenAPI.wlt"
+    "OpenAPI.wlt",
+    "OpenAPISchemas.wlt"
   }
 ];
 

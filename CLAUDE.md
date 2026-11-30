@@ -164,6 +164,23 @@ The router converts what a handler returns:
   → JSON 500 plus an `APIRouter::badReturn` warning. Strings are not converted because
   they could be plain text or JSON; wrap them in `HTTPResponse` yourself
 
+## OpenAPI
+
+`OpenAPISpecification[routes, info]` maps the same route table to an OpenAPI 3.1 document:
+
+- `"Query"` specs → `in: query` parameters (`required`, `default`, `Restricted` →
+  `minimum`/`maximum` or `enum`, `"Help"` → `description`)
+- `"Body"` → `requestBody` JSON Schema. Mapped Interpreter types: String, Integer, Number,
+  Boolean, EmailAddress (`format: email`), `Restricted`, `CompoundElement` (object),
+  `RepeatingElement` (array). Plain-Association fields are `required` unless
+  `"Required" -> False` or a `"Default"` is given; direct `CompoundElement` fields are not
+  required (Interpreter passes absent fields as `Missing["NoInput"]`). Any other type →
+  `{}` with the type in `description`, plus an `APIRouter::unmappedInterpreter` warning
+- `"Responses" -> <|status -> bodySpec|>` → response schemas (`Null` for no body);
+  documentation only, outgoing bodies are not checked
+- success response at `"Status"` (default 200; without `"Status"`, a declared 2xx replaces
+  200); 400/422 with the `errors` envelope schema when `"Body"`/`"Query"` is present; 405 always
+
 ## WL Conventions
 
 - Functional style throughout; avoid mutation
@@ -189,7 +206,6 @@ See `Kernel/Errors.wl` for the full message registry.
 
 ## Out of Scope (for now)
 
-- OpenAPI spec generation
 - Watch mode
 - 404 vs 405 distinction (currently always 405 for wrong method)
 - Type annotations in filenames
