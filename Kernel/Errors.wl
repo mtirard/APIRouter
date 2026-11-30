@@ -32,8 +32,8 @@ MaximilienTirard`APIRouter`APIRouter::unknownMethod =
 Valid methods: GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS.";
 
 MaximilienTirard`APIRouter`APIRouter::invalidHandler =
-  "In route '`1`', the handler for method `2` is not a Function, a symbol or \
-APIOperation[spec, handler]. Got: `3`.";
+  "In route '`1`', the handler for method `2` is not a Function, a user-defined \
+symbol or APIOperation[spec, handler]. Got: `3`.";
 
 MaximilienTirard`APIRouter`APIRouter::invalidOperationSpec =
   "In route '`1`', the APIOperation spec for method `2` is not an Association. Got: `3`.";

@@ -103,10 +103,12 @@ methodFailures[entry_Association] :=
 
 (* -- Per-entry checks: handlers *)
 
-$handlerFunction = _Function | _Symbol;
+(* A Function or a user-defined symbol. System` symbols such as Null, None or True
+   are values, not handlers. *)
+$handlerPattern = _Function | (s_Symbol /; Context[s] =!= "System`");
 
-handlerFailures[_, _, $handlerFunction] := {}
-handlerFailures[path_, method_, APIOperation[spec_, $handlerFunction]] :=
+handlerFailures[_, _, $handlerPattern] := {}
+handlerFailures[path_, method_, APIOperation[spec_, $handlerPattern]] :=
   operationSpecFailures[path, method, spec]
 handlerFailures[path_, method_, handler_] :=
   {routeFailure["invalidHandler", <|"Path" -> path, "Method" -> method|>,

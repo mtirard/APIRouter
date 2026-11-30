@@ -86,7 +86,8 @@ whose kernels can load both paclets (see README.md, "Local Workflow").
 - IR is flat; validate, then sort, then generate
 - Specificity order: segment by segment, a literal sorts before a dynamic segment, and a
   longer path before its own prefix. List order never changes matching
-- One dynamic segment name per level among sibling paths
+- One dynamic segment name per level among sibling paths; paths that differ only in
+  dynamic segment types (`/x/{id:Integer}`, `/x/{id}`) are rejected as ambiguous
 - Path param notation `{param}` / `{param:Type}`. Type vocabulary: String (default),
   Integer, Number, Boolean, UUID — curated, not full `Interpreter` forms
 - `StartOfString` / `EndOfString` on every generated pattern (URLDispatcher matches by
@@ -107,9 +108,9 @@ whose kernels can load both paclets (see README.md, "Local Workflow").
 
 ## Handlers
 
-A handler is a `Function`, a symbol, or `APIOperation[spec, fn]` with `fn` a `Function` or
-symbol. It receives one Association: path params (coerced), coerced query params, and the
-validated body under `"Body"`. Test one in isolation by calling it with an Association:
+A handler is a `Function`, a user-defined symbol (not a ``System`` symbol such as `Null`),
+or `APIOperation[spec, fn]` with `fn` one of those. It receives one Association: path
+params (coerced), coerced query params, and the validated body under `"Body"`. Test one in isolation by calling it with an Association:
 `handler[<|"id" -> 42|>]`.
 
 ## APIOperation

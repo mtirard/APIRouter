@@ -127,6 +127,16 @@ VerificationTest[
   TestID -> "Validation-handler-not-function-symbol-or-operation"
 ]
 
+VerificationTest[
+  failureSummary @ APIRouterValidate[{
+    "/users" -> <|"GET" -> Null, "POST" -> None, "PUT" -> True,
+                  "PATCH" -> APIOperation[<||>, Null], "DELETE" -> ok|>
+  }],
+  {{"invalidHandler", "/users", "GET"}, {"invalidHandler", "/users", "POST"},
+   {"invalidHandler", "/users", "PUT"}, {"invalidHandler", "/users", "PATCH"}},
+  TestID -> "Validation-handler-system-symbol-rejected"
+]
+
 (* -- APIOperation specs -------------------------------------------------------- *)
 
 VerificationTest[

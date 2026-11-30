@@ -249,8 +249,11 @@ path parameters) and `"Responses"` only document the operation in OpenAPI.
 
 - duplicate paths (`/users/{id}` and `/users/{id:String}` count as the same path)
 - different dynamic segment names at the same level among sibling paths
+- paths that differ only in dynamic segment types (`/x/{id:Integer}` and `/x/{id}`),
+  where list order would decide which one matches
 - unknown path parameter types and unknown HTTP methods
-- handlers that are not a `Function`, a symbol or an `APIOperation`
+- handlers that are not a `Function`, a user-defined symbol or an `APIOperation`
+  (``System`` symbols such as `Null`, `None` or `True` are rejected)
 - malformed `APIOperation` specs (unknown keys, a non-Association `"Query"`, a query
   parameter called `"Body"`, a `"Status"` outside 100–599)
 
