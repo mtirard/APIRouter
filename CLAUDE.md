@@ -152,6 +152,18 @@ The validated body is available as `#Body` (PascalCase, reserved slot name).
 }
 ```
 
+## Handler Return Values
+
+The router converts what a handler returns:
+
+- Association or List → JSON body, `application/json`, status from the operation spec's
+  `"Status"` key (default 200; plain `Function` handlers always 200)
+- `Null` → 204, empty body, no `Content-Type` header
+- valid `HTTPResponse` → passed through unchanged
+- anything else (including a String, or a value `ExportString[..., "RawJSON"]` rejects)
+  → JSON 500 plus an `APIRouter::badReturn` warning. Strings are not converted because
+  they could be plain text or JSON; wrap them in `HTTPResponse` yourself
+
 ## WL Conventions
 
 - Functional style throughout; avoid mutation

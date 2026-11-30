@@ -47,8 +47,19 @@ parsePathString[path_String] := parseSegment /@ StringSplit[path, "/"]
 routeEntry[path_String, handlers_Association] :=
   <|"Path" -> path, "Segments" -> parsePathString[path], "Handlers" -> handlers|>
 
-flattenRoutes[routes_List] :=
-  Map[Apply[routeEntry], List @@@ routes]
+(* A rule whose right side is a List mounts those child routes under its path:
+   child paths are appended to the prefix, at any depth, and a child path "" maps
+   to the prefix itself.
+     {"/users" -> {"" -> h1, "/{id}" -> h2}}  ->  entries for "/users" and "/users/{id}" *)
+flattenRoutes[routes_List] := flattenRoutes["", routes]
+
+flattenRoutes[prefix_String, routes_List] :=
+  Catenate[flattenRoute[prefix, #] & /@ routes]
+
+flattenRoute[prefix_String, (Rule | RuleDelayed)[path_String, children_List]] :=
+  flattenRoutes[prefix <> path, children]
+flattenRoute[prefix_String, (Rule | RuleDelayed)[path_String, handlers_]] :=
+  {routeEntry[prefix <> path, handlers]}
 
 (* -- Validate ------------------------------------------------------------------ *)
 
@@ -170,8 +181,25 @@ APIRouterValidate[routes_List] := entryFailures[flattenRoutes[routes]]
 
 (* -- Sort ---------------------------------------------------------------------- *)
 
-(* Matching order of the generated rules. *)
-sortEntries[entries_List] := entries
+(* Matching order of the generated rules: most specific first, independent of the
+   order routes were listed in. Paths are compared segment by segment; at the first
+   difference a literal segment sorts before a dynamic one, and a path sorts after
+   any longer path it is a prefix of. So /users/me precedes /users/{id}, and
+   /users/{id}/posts precedes /users/{id}. Ties keep their listed order.
+
+   Each entry gets a rank vector (literal 0, dynamic 1, end of path 2) padded with 2
+   to a common length, so canonical order of the vectors is lexicographic. *)
+segmentRank[{"literal", __}] := 0
+segmentRank[{"dynamic", __}] := 1
+
+sortEntries[{}] := {}
+sortEntries[entries_List] :=
+  With[{width = 1 + Max[Length[#["Segments"]] & /@ entries]},
+    entries[[
+      Ordering[
+        MapIndexed[
+          Append[PadRight[segmentRank /@ #1["Segments"], width, 2], First[#2]] &,
+          entries]]]]]
 
 (* -- Rule generation ----------------------------------------------------------- *)
 

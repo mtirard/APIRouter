@@ -12,6 +12,8 @@ results = TestReport[
   FileNameJoin[{$APIRouterRoot, "Tests", #}] & /@ {
     "Paclet.wlt",
     "Router.wlt",
+    "Routing.wlt",
+    "Responses.wlt",
     "Runtime.wlt",
     "Validation.wlt"
   }

@@ -57,6 +57,12 @@ MaximilienTirard`APIRouter`APIRouter::invalidRouter =
   "The route table has `1` problem(s), listed above. \
 Every request will be answered with HTTP 500.";
 
+(* -- Request-time warnings ---------------------------------------------------- *)
+
+MaximilienTirard`APIRouter`APIRouter::badReturn =
+  "The `1` handler for `2` returned `3`, which cannot be converted to a response; \
+answering 500. Return an Association or List (JSON), Null (204) or an HTTPResponse.";
+
 (* -- Helpers ------------------------------------------------------------------- *)
 
 (* Fatal: issue the message and abort router construction via Throw *)
