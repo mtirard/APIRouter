@@ -60,6 +60,31 @@ VerificationTest[
   TestID -> "Validation-sibling-paths-with-different-dynamic-names"
 ]
 
+VerificationTest[
+  failureSummary @ APIRouterValidate[{
+    "/users" -> {
+      ""            -> <|"GET" -> ok|>,
+      "/{id}"       -> <|"GET" -> ok|>,
+      "/{userId}/x" -> <|"GET" -> ok|>},
+    "/users" -> <|"POST" -> ok|>
+  }],
+  {{"duplicatePath", "/users", Missing[]},
+   {"ambiguousDynamic", "/users/{userId}/x", Missing[]}},
+  TestID -> "Validation-checks-apply-to-nested-routes"
+]
+
+(* -- Malformed table entries --------------------------------------------------- *)
+
+VerificationTest[
+  failureSummary @ APIRouterValidate[{
+    "/users" -> <|"GET" -> ok|>,
+    "/posts" -> "not handlers",
+    "/nested" -> {42}
+  }],
+  {{"invalidRoute", "/posts", Missing[]}, {"invalidRoute", "/nested", Missing[]}},
+  TestID -> "Validation-entry-not-a-route-rule"
+]
+
 (* -- Path types ---------------------------------------------------------------- *)
 
 VerificationTest[
@@ -109,4 +134,49 @@ VerificationTest[
    {"invalidStatus",        "/a", "DELETE"},
    {"invalidStatus",        "/b", "POST"}},
   TestID -> "Validation-malformed-APIOperation-specs"
+]
+
+(* -- APIRouter on an invalid table: 500 fallback router ------------------------- *)
+
+invalidTable = {
+  "/users"        -> <|"GET" -> ok|>,
+  "/users"        -> <|"POST" -> ok|>,
+  "/users/{id:X}" -> <|"FETCH" -> ok|>
+};
+
+VerificationTest[
+  Quiet[APIRouter[invalidTable]];
+  Module[{router = Quiet[APIRouter[invalidTable]]},
+    {#["StatusCode"], #["ContentType"], #["Body"]} & /@ {
+      APIRouterTests`sendRequest[router,
+        HTTPRequest["http://localhost/users", <|"Method" -> "GET"|>]],
+      APIRouterTests`sendRequest[router,
+        HTTPRequest["http://localhost/anything/else", <|"Method" -> "DELETE"|>]],
+      APIRouterTests`sendRequest[router,
+        HTTPRequest["http://localhost/", <|"Method" -> "POST"|>]]}],
+  ConstantArray[
+    {500, "application/json", <|"error" -> "Internal Server Error"|>}, 3],
+  TestID -> "Validation-invalid-table-router-answers-500-everywhere"
+]
+
+VerificationTest[
+  Head[APIRouter[invalidTable]],
+  URLDispatcher,
+  {APIRouter::duplicatePath, APIRouter::invalidType, APIRouter::unknownMethod,
+   APIRouter::invalidRouter},
+  TestID -> "Validation-invalid-table-issues-messages-returns-URLDispatcher"
+]
+
+VerificationTest[
+  Head[Quiet[APIRouter[{"/a" -> <|"GET" -> ok|>, 42, "/b" :> <|"GET" -> ok|>}]]],
+  URLDispatcher,
+  TestID -> "Validation-malformed-table-no-uncaught-throw"
+]
+
+VerificationTest[
+  APIRouterTests`sendRequest[
+    APIRouter[{"/users" -> <|"GET" -> (HTTPResponse["ok"] &)|>}],
+    HTTPRequest["http://localhost/users", <|"Method" -> "GET"|>]]["StatusCode"],
+  200,
+  TestID -> "Validation-valid-table-router-serves-routes"
 ]

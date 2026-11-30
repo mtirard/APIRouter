@@ -260,9 +260,14 @@ toResponse[_, result_] :=
 badReturnResponse[result_] := (
   APIRouterWarn["badReturn", HTTPRequestData["Method"], HTTPRequestData["PathString"],
     Short[InputForm[result], 2]];
+  internalErrorResponse[]
+)
+
+(* Generic JSON 500, shared by bad handler returns and the router built from an
+   invalid route table. *)
+internalErrorResponse[] :=
   HTTPResponse[ExportString[<|"error" -> "Internal Server Error"|>, "RawJSON"],
     <|"StatusCode" -> 500, "ContentType" -> "application/json"|>]
-)
 
 (* -- Method dispatch ------------------------------------------------------------ *)
 

@@ -52,14 +52,21 @@ routeEntry[path_String, handlers_Association] :=
    to the prefix itself.
      {"/users" -> {"" -> h1, "/{id}" -> h2}}  ->  entries for "/users" and "/users/{id}" *)
 flattenRoutes[routes_List] := flattenRoutes["", routes]
+flattenRoutes[routes_] := {invalidRoute[Missing["NotApplicable"], routes]}
 
 flattenRoutes[prefix_String, routes_List] :=
   Catenate[flattenRoute[prefix, #] & /@ routes]
 
 flattenRoute[prefix_String, (Rule | RuleDelayed)[path_String, children_List]] :=
   flattenRoutes[prefix <> path, children]
-flattenRoute[prefix_String, (Rule | RuleDelayed)[path_String, handlers_]] :=
+flattenRoute[prefix_String, (Rule | RuleDelayed)[path_String, handlers_Association]] :=
   {routeEntry[prefix <> path, handlers]}
+
+(* Anything else is kept as invalidRoute[path, item] for validation to report. *)
+flattenRoute[prefix_String, item : (Rule | RuleDelayed)[path_String, _]] :=
+  {invalidRoute[prefix <> path, item]}
+flattenRoute[prefix_String, item_] :=
+  {invalidRoute[prefix, item]}
 
 (* -- Validate ------------------------------------------------------------------ *)
 
@@ -169,15 +176,27 @@ ambiguousFailures[entries_List] :=
           DeleteDuplicatesBy[Select[uses, #Name =!= ref["Name"] &], #Name &]]],
     Values[GroupBy[Join @@ Map[dynamicUses, entries], #Prefix &]]]
 
-entryFailures[entries_List] :=
-  Join[
-    duplicateFailures[entries],
-    ambiguousFailures[entries],
-    Join @@ Map[Join[typeFailures[#], methodFailures[#]] &, entries]]
+(* -- All checks *)
 
-validateEntries[entries_List] := entries
+entryFailures[items_List] :=
+  With[{entries = Cases[items, _Association]},
+    Join[
+      Cases[items, invalidRoute[path_, item_] :>
+        routeFailure["invalidRoute", <|"Path" -> path|>, {Short[InputForm[item], 2]}]],
+      duplicateFailures[entries],
+      ambiguousFailures[entries],
+      Join @@ Map[Join[typeFailures[#], methodFailures[#]] &, entries]]]
 
-APIRouterValidate[routes_List] := entryFailures[flattenRoutes[routes]]
+(* entries when the table is valid. Otherwise issues each problem's message and
+   Throws the Failures to $APIRouterError; APIRouter catches them and serves the
+   fallback router. *)
+validateEntries[entries_List] :=
+  With[{failures = entryFailures[entries]},
+    If[failures === {}, entries,
+      Scan[APIRouterWarn[First[#], Sequence @@ #["MessageParameters"]] &, failures];
+      APIRouterError["invalidRouter", Length[failures]]]]
+
+APIRouterValidate[routes_] := entryFailures[flattenRoutes[routes]]
 
 (* -- Sort ---------------------------------------------------------------------- *)
 
@@ -249,8 +268,16 @@ entryRule[entry_Association] :=
 
 (* -- APIRouter ----------------------------------------------------------------- *)
 
-APIRouter[routes_List] :=
-  URLDispatcher[
-    entryRule /@ sortEntries[validateEntries[flattenRoutes[routes]]]]
+(* An invalid table never yields a partial route set: validateEntries Throws, and
+   any Throw during construction is caught here and replaced by a router that
+   answers every request with a JSON 500. *)
+APIRouter[routes_] :=
+  Catch[
+    URLDispatcher[
+      entryRule /@ sortEntries[validateEntries[flattenRoutes[routes]]]],
+    _,
+    $fallbackRouter &]
+
+$fallbackRouter = URLDispatcher[{StartOfString ~~ ___ :> internalErrorResponse[]}];
 
 End[]
