@@ -18,8 +18,6 @@
    injected into the held right side of each rule with With. No code strings.
 *)
 
-Begin["MaximilienTirard`APIRouter`Private`"]
-
 (* -- Path types ---------------------------------------------------------------- *)
 
 (* Each path type of {param:Type}:
@@ -54,6 +52,7 @@ $pathTypes = <|
 $ValidTypes = Keys[$pathTypes];
 
 typePattern[type_String]   := $pathTypes[type, "Pattern"]
+PackageScoped[pathTypeSchema]
 pathTypeSchema[type_String] := $pathTypes[type, "Schema"]
 
 (* Coerce a matched segment string to its declared type. Only evaluates on strings,
@@ -92,6 +91,7 @@ routeEntry[path_String, handlers_Association] :=
    child paths are appended to the prefix, at any depth, and a child path "" maps
    to the prefix itself.
      {"/users" -> {"" -> h1, "/{id}" -> h2}}  ->  entries for "/users" and "/users/{id}" *)
+PackageScoped[flattenRoutes]
 flattenRoutes[routes_List] := flattenRoutes["", routes]
 flattenRoutes[routes_] := {invalidRoute[Missing["NotApplicable"], routes]}
 
@@ -359,7 +359,7 @@ sortEntries[entries_List] :=
 (* -- Rule generation ----------------------------------------------------------- *)
 
 (* Pattern variable bound to the dynamic segment called name. *)
-paramVariable[name_String] := Symbol["MaximilienTirard`APIRouter`Private`pathParam$" <> name]
+paramVariable[name_String] := Symbol[Context[paramVariable] <> "pathParam$" <> name]
 
 segmentPattern[{"literal", lit_String}] := "/" <> lit
 segmentPattern[{"dynamic", name_String, type_String}] :=
@@ -409,5 +409,3 @@ fallbackRouter[value_, tag_] := (
   $fallbackRouter)
 
 $fallbackRouter = URLDispatcher[{StartOfString ~~ ___ :> internalErrorResponse[]}];
-
-End[]

@@ -5,8 +5,6 @@
    entry. Malformed route table items (invalidRoute markers) are skipped; use
    APIRouterValidate to report them. *)
 
-Begin["MaximilienTirard`APIRouter`Private`"]
-
 (* -- Document ------------------------------------------------------------------ *)
 
 OpenAPISpecification[routes_, info_Association] :=
@@ -247,5 +245,3 @@ openAPISegment[{"literal", lit_String}] := lit
 openAPISegment[{"dynamic", name_String, _String}] := "{" <> name <> "}"
 
 openAPIPath[segments_List] := "/" <> StringRiffle[openAPISegment /@ segments, "/"]
-
-End[]

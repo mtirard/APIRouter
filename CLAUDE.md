@@ -8,8 +8,9 @@ See README.md for usage and VISION.md for rationale and design decisions.
 
 ```
 Kernel/
-  APIRouter.wl           Primary context: usage messages, APIOperation validation,
-                         return-value conversion, private MethodDispatch
+  init.wl                Loader file: PackageInitialize (Structured Package Format)
+  Usage.wl               Public symbols (PackageExported) and their usage messages
+  Runtime.wl             APIOperation validation, return-value conversion, MethodDispatch
   Router.wl              APIRouter, APIRouterValidate: route table -> IR -> URLDispatcher
   OpenAPI.wl             OpenAPISpecification: route table -> OpenAPI 3.1 Association
   Errors.wl              Message registry + APIRouterError/APIRouterWarn helpers
@@ -54,7 +55,7 @@ Integration: serve `examples/simple-api/active/index.wl` from a WWE Docker conta
 2. **Validate** (`validateRouteItems`, checks in `routeItemFailures`, which `APIRouterValidate` also returns): Failures for invalid route items, duplicate paths, conflicting dynamic segment names, paths differing only in dynamic segment types, unknown types/methods, invalid handlers and malformed `APIOperation` specs
 3. **Sort** (`sortEntries`): specificity order, independent of list order
 4. **Generate** (`entryRule`): one anchored `RuleDelayed` per entry; the evaluated handler Association is injected with `With`; path-param coercion happens in the generated right side
-5. **Runtime** (`APIRouter.wl`, private `MethodDispatch`): reads `HTTPRequestData["Method"]`, returns 405 with `Allow` if unhandled, runs `APIOperation` validation, calls the handler, converts the return value
+5. **Runtime** (`Runtime.wl`, package-scoped `MethodDispatch`): reads `HTTPRequestData["Method"]`, returns 405 with `Allow` if unhandled, runs `APIOperation` validation, calls the handler, converts the return value
 
 ## Key Decisions — Do Not Revisit
 
@@ -67,7 +68,7 @@ Integration: serve `examples/simple-api/active/index.wl` from a WWE Docker conta
 - Path param notation `{param}` / `{param:Type}`. Type vocabulary: String (default), Integer, Number, Boolean, UUID — curated, not full `Interpreter` forms
 - `StartOfString` / `EndOfString` on every generated pattern (URLDispatcher matches by prefix otherwise)
 - An invalid route table never yields a partial router: `APIRouter` issues one message per problem and returns a `URLDispatcher` that answers every request with a JSON 500. `APIRouterValidate[routes]` returns the same problems as Failures
-- Method dispatch is private (``MaximilienTirard`APIRouter`Private`MethodDispatch``); the public surface is `APIRouter`, `APIOperation`, `APIRouterValidate`, `OpenAPISpecification`
+- Method dispatch is package-scoped (``MaximilienTirard`APIRouter`PackageScope`MethodDispatch``); the public surface is `APIRouter`, `APIOperation`, `APIRouterValidate`, `OpenAPISpecification`
 - No caching in APIRouter. Per-kernel reuse comes from `Needs` of the project paclet; `Once[...]` is the alternative for an inline route table in the endpoint file
 - Recommended layout: a project paclet exporting `$Routes` and `$Router`, and a two-line endpoint file. Handler code lives outside the WWE Active root, because WWE serves any file under that root directly
 - How paclets reach the serving kernel is a deployment concern, not part of APIRouter
@@ -92,11 +93,13 @@ README.md documents these; read it before changing them. Details the README leav
 
 ## WL Conventions
 
+- Kernel code uses the Structured Package Format (WL 15.0+): `Kernel/init.wl` calls `PackageInitialize`, which loads every other `.wl` file in `Kernel/`. No `BeginPackage`/`Begin` in source files. `PacletInfo.wl` maps the context to `init.wl` explicitly; do not add a `Kernel/APIRouter.wl`, which would take precedence over it
+- Scopes: `PackageExported[sym]` for the public surface (in `Usage.wl`), `PackageScoped[sym]` for a symbol used by more than one file, nothing for symbols private to one file (each file has its own ``MaximilienTirard`APIRouter`<File>`Private` `` context). Each declaration goes on its own line next to the definition
 - Functional style throughout; avoid mutation
 - Build responses as `HTTPResponse[body, <|"StatusCode" -> s, "ContentType" -> type, "Headers" -> {name -> value, ...}|>]`. `HTTPResponse[status, body, headers]` is invalid: it does not evaluate to a response and is served as a 200 `text/plain` dump of the unevaluated expression
 - `ExportString[expr, "RawJSON"]` for JSON bodies, with `"ContentType" -> "application/json"` in the metadata. `None` cannot be exported to JSON; use `Null` for JSON `null`
 - For raw body access outside `APIOperation`: `ImportString[HTTPRequestData["Body"], "RawJSON"]`
-- Internal fatal errors use `Throw`/`Catch` with tag ``MaximilienTirard`APIRouter`Private`$APIRouterError``; `APIRouter` never lets the `Throw` escape
+- Internal fatal errors use `Throw`/`Catch` with tag ``MaximilienTirard`APIRouter`PackageScope`$APIRouterError``; `APIRouter` never lets the `Throw` escape
 - All `Message` calls go through `APIRouterError` (fatal) or `APIRouterWarn` (non-fatal)
 
 ## Errors and Warnings Philosophy
