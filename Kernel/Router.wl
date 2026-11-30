@@ -361,15 +361,27 @@ entryRule[entry_Association] :=
 
 (* -- APIRouter ----------------------------------------------------------------- *)
 
-(* An invalid table never yields a partial route set: validateEntries Throws, and
-   any Throw during construction is caught here and replaced by a router that
-   answers every request with a JSON 500. *)
+(* An invalid table never yields a partial route set: validateEntries Throws to
+   $APIRouterError, and any Throw during construction is caught here and replaced by
+   a router that answers every request with a JSON 500. The inner Catch takes tagged
+   Throws; the outer Catch takes untagged ones, told apart from a normal result by
+   the "Built" marker. A Throw not from validateEntries has issued no message yet,
+   so it is reported with APIRouter::uncaughtThrow. *)
 APIRouter[routes_] :=
-  Catch[
-    URLDispatcher[
-      entryRule /@ sortEntries[validateEntries[flattenRoutes[routes]]]],
-    _,
-    $fallbackRouter &]
+  Replace[
+    Catch[{"Built",
+      Catch[
+        URLDispatcher[
+          entryRule /@ sortEntries[validateEntries[flattenRoutes[routes]]]],
+        _,
+        fallbackRouter]}],
+    {{"Built", router_} :> router,
+     thrown_ :> fallbackRouter[thrown, "(untagged)"]}]
+
+fallbackRouter[_, $APIRouterError] := $fallbackRouter
+fallbackRouter[value_, tag_] := (
+  APIRouterWarn["uncaughtThrow", Short[InputForm[value], 2], Short[InputForm[tag], 2]];
+  $fallbackRouter)
 
 $fallbackRouter = URLDispatcher[{StartOfString ~~ ___ :> internalErrorResponse[]}];
 

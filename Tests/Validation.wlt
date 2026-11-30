@@ -245,6 +245,28 @@ VerificationTest[
   TestID -> "Validation-malformed-table-no-uncaught-throw"
 ]
 
+(* A route table item that Throws while APIRouter builds the router: its InputForm,
+   taken to describe the invalid item, Throws. Tagged and untagged Throws are both
+   caught, reported with a message, and answered by the 500 fallback router. *)
+taggedThrower /: InputForm[taggedThrower] := Throw["boom", "someTag"];
+untaggedThrower /: InputForm[untaggedThrower] := Throw["boom"];
+
+VerificationTest[
+  APIRouterTests`sendRequest[APIRouter[{taggedThrower}],
+    HTTPRequest["http://localhost/", <|"Method" -> "GET"|>]]["StatusCode"],
+  500,
+  {APIRouter::uncaughtThrow},
+  TestID -> "Validation-tagged-foreign-throw-reported-and-falls-back-to-500"
+]
+
+VerificationTest[
+  APIRouterTests`sendRequest[APIRouter[{untaggedThrower}],
+    HTTPRequest["http://localhost/", <|"Method" -> "GET"|>]]["StatusCode"],
+  500,
+  {APIRouter::uncaughtThrow},
+  TestID -> "Validation-untagged-foreign-throw-reported-and-falls-back-to-500"
+]
+
 VerificationTest[
   APIRouterTests`sendRequest[
     APIRouter[{"/users" -> <|"GET" -> (HTTPResponse["ok"] &)|>}],
