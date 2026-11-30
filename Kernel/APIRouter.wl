@@ -41,7 +41,13 @@ info object, e.g. <|\"title\" -> \"My API\", \"version\" -> \"1.0.0\"|>. Paths a
 in {param} form with typed path parameters; every handled method is an operation. \
 The APIOperation spec keys \"Summary\", \"Description\", \"Tags\", \"OperationId\" and \
 \"Path\" (<|param -> description|>) document the operation and are ignored when \
-serving requests. Serve the document from an ordinary route whose handler returns it.";
+serving requests. \"Query\" specs become query parameters and \"Body\" specs a JSON \
+Schema request body; Interpreter types other than String, Integer, Number, Boolean, \
+EmailAddress, Restricted, CompoundElement and RepeatingElement get a permissive schema \
+and an APIRouter::unmappedInterpreter warning. \"Responses\" -> <|status -> bodySpec|> \
+adds response schemas (documentation only; Null for no body). The success response uses \
+\"Status\" (default 200), and the router's own 400, 422 and 405 responses are listed. \
+Serve the document from an ordinary route whose handler returns it.";
 
 Begin["`Private`"]
 

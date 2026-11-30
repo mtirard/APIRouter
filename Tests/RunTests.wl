@@ -17,6 +17,7 @@ results = TestReport[
     {"Tests", "Runtime.wlt"},
     {"Tests", "Validation.wlt"},
     {"Tests", "OpenAPI.wlt"},
+    {"Tests", "OpenAPISchemas.wlt"},
     {"examples", "simple-api", "SimpleAPI", "Tests", "SimpleAPI.wlt"}
   }
 ];

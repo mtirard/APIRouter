@@ -63,6 +63,14 @@ MaximilienTirard`APIRouter`APIRouter::badReturn =
   "The `1` handler for `2` returned `3`, which cannot be converted to a response; \
 answering 500. Return an Association or List (JSON), Null (204) or an HTTPResponse.";
 
+(* -- OpenAPI generation warnings ---------------------------------------------- *)
+
+MaximilienTirard`APIRouter`APIRouter::unmappedInterpreter =
+  "In route '`1`', method `2` uses Interpreter type `3`, which has no JSON Schema \
+mapping. The OpenAPI document gives it the permissive schema {} with the type in its \
+description. Mapped types: String, Integer, Number, Boolean, EmailAddress, Restricted, \
+CompoundElement, RepeatingElement.";
+
 (* -- Helpers ------------------------------------------------------------------- *)
 
 (* Fatal: issue the message and abort router construction via Throw *)
