@@ -1,277 +1,181 @@
-# Herald — Vision
+# APIRouter — Vision
 
 ## Problem
 
-Wolfram Web Engine (WWE) resolves URLs to `.wl` files by exact filesystem path match,
-falling back to `DispatchPathString` for shallow remainders. Nested path parameters
-(`/users/123/posts/456`) require handwritten `URLDispatcher` rules. For APIs with many
-resources this means either a monolithic routing file or an ad-hoc mix of file routing
-and manual dispatch.
+Wolfram Web Engine (WWE) resolves a URL by walking up the request path under its Active
+root, looking for an `index.{m,wl,mx,wxf}` endpoint file. Nested path parameters
+(`/users/123/posts/456`) need handwritten `URLDispatcher` rules. For APIs with many
+resources this means either a monolithic routing file or an ad-hoc mix of file routing and
+manual dispatch.
 
-This project is a build-time tool that generates `URLDispatcher` expressions from a
-structured file tree — a stopgap and proof-of-concept while upstream WWE changes are
-evaluated, and a vehicle for validating design decisions before building them into WWE
-proper.
+Hand-written `URLDispatcher` rules have their own problems:
 
-## Architecture
+- patterns match by prefix unless anchored, so `/users` also answers `/users/42/anything`
+- the position of a rule in the list decides which handler a URL reaches
+- every handler parses its own request body and repeats `ExportString`/`Content-Type`
+  boilerplate for JSON responses
+
+An earlier approach generated the router from a file tree in a build step. That step
+evaluated every handler file, so every Docker image build needed a licensed kernel. The
+handler tree also conflicted with how WWE resolves URLs: any handler file placed under the
+Active root can be requested directly.
+
+## Solution
+
+APIRouter is a code-based route-table library. The developer writes the route table as a
+WL list; `APIRouter[routes]` builds a `URLDispatcher` expression in the serving kernel.
+There is no build step, no generated file, no string serialisation of handlers and no
+runtime `Get` of handler files.
 
 ```mermaid
 flowchart LR
-    subgraph Source
-        FT[File tree]
-        RW[routes.wl]
+    subgraph Project["Project paclet"]
+        RT["$Routes(route table)"]
+        RO["$Router = APIRouter[$Routes]"]
     end
-    subgraph Build["Build Step"]
-        IR[IR]
-        UD["URLDispatcher expr(_router.wl)"]
+    subgraph APIRouter
+        FL[Flatten nested routes]
+        VA[Validate]
+        SO[Sort by specificity]
+        GE[Generate anchored rules]
+        MD["MethodDispatch(private, per request)"]
     end
-    subgraph Runtime
-        MD["Herald\`MethodDispatch(loaded once at startup)"]
-    end
-    FT --> IR
-    RW --> IR
-    IR --> UD
-    UD --> MD
+    EP["Endpoint file(Needs + $Router)"]
+    RT --> FL --> VA --> SO --> GE --> RO
+    EP --> RO
+    RO --> MD
 ```
 
-The build step is a pure WL transformation: source -> self-contained URLDispatcher
-expression. Handler files are evaluated **at build time**; their output is inlined into
-the generated router. Nothing touches the filesystem at request time.
+## Route Table
 
-## Source: File Tree
-
-```
-api/
-  users/
-    index.wl              ->  /users
-    [id].wl               ->  /users/{id}
-    [id]/
-      posts/
-        index.wl          ->  /users/{id}/posts
-        [postId].wl       ->  /users/{id}/posts/{postId}
-```
-
-Rules:
-
-- `index.wl` -> route for the containing directory path
-- `[param].wl` -> wildcard segment, captures the URL segment as `param` (string)
-- A directory `[param]/` scopes sub-routes under that captured segment
-- Literal file/directory names match exactly
-- At most **one** dynamic segment per path level — two dynamic files/dirs at the same
-  level is a build-time error
-- Files named `_router.wl` are ignored (build artifacts)
-
-**Type annotations are not supported in filenames** (colons are forbidden on macOS/Windows
-filesystems). Path param types are declared in path strings instead — see below.
-
-## Source: Config File
-
-For programmatic or non-file-based routing. Useful when handlers are defined inline
-rather than as separate files, or when file-based routing is not preferred.
-
-```wl
-(* routes.wl *)
-{
-  Route["/users",                    <|"GET" -> getUserList, "POST" -> createUser|>],
-  Route["/users/{id:Integer}",       <|"GET" -> getUser, "PUT" -> updateUser, "DELETE" -> deleteUser|>],
-  Route["/users/{id:Integer}/posts", <|"GET" -> getUserPosts|>]
-}
-```
-
-Both sources compile to the same IR. File-based and config-based routes can be mixed.
-
-## Intermediate Representation
-
-A flat list of `Route` expressions — one form only:
+A list of rules. Each left side is a path string; each right side is either an Association
+of HTTP method → handler (a leaf route) or a list of child rules mounted under the path.
 
 ```wl
 {
-  Route["/users",                 <|"GET" -> Function[{p}, ...], "POST" -> Function[{p}, ...]|>],
-  Route["/users/{id:Integer}",    <|"GET" -> Function[{p}, ...], "DELETE" -> Function[{p}, ...]|>],
-  Route["/users/{id}/posts",      <|"GET" -> Function[{p}, ...]|>]
+  "/users" -> {
+    ""              -> <|"GET" -> listUsers, "POST" -> createUser|>,
+    "/me"           -> <|"GET" -> currentUser|>,
+    "/{id:Integer}" -> <|"GET" -> getUser, "DELETE" -> deleteUser|>
+  },
+  "/health" -> <|"GET" -> (<|"status" -> "ok"|> &)|>
 }
 ```
 
-- Path strings use `{param}` (string, default) or `{param:Type}` (typed) for dynamic segments
-- The handler value is always a WL Association — never a file path
-- For file-based routes: the build step `Get`s the handler file and uses its return value
-- For config-based routes: the Association is already present
-- Flat, not nested — all downstream generators consume a flat list
+Rules rather than an Association keyed by path: duplicate Association keys silently
+overwrite earlier ones, while rules keep order and let duplicates be reported. Rules
+rather than a list of Associations: all per-method metadata lives in `APIOperation`, so a
+route needs no path-level keys.
+
+Child lists are plain WL lists. A module can export its routes and the top level can
+`Join` them or mount them under a prefix. The nested table is flattened to one entry per
+leaf route before anything else happens.
 
 ### Path Parameter Types
 
-A curated set mapping to both WL string patterns and OpenAPI primitive types:
+A curated set mapping to both WL string patterns and OpenAPI types:
 
-| Annotation  | WL match pattern                | Coercion          | OpenAPI type              |
-| ----------- | ------------------------------- | ----------------- | ------------------------- |
-| _(omitted)_ | `Except["/"]..`                 | identity (string) | `string`                  |
-| `String`    | `Except["/"]..`                 | identity          | `string`                  |
-| `Integer`   | `DigitCharacter..`              | `FromDigits`      | `integer`                 |
-| `Number`    | `(DigitCharacter\|"."\|"-")..`  | `ToExpression`    | `number`                  |
-| `Boolean`   | `"true"\|"false"`               | `# === "true" &`  | `boolean`                 |
-| `UUID`      | `(HexadecimalCharacter\|"-")..` | identity          | `string` + `format: uuid` |
+| Annotation              | Matches                       | Coercion     | OpenAPI type              |
+| ----------------------- | ----------------------------- | ------------ | ------------------------- |
+| _(omitted)_ / `String`  | one or more non-`/` chars     | identity     | `string`                  |
+| `Integer`               | digits                        | `FromDigits` | `integer`                 |
+| `Number`                | optional `-`, digits, `.` part | `ToExpression` | `number`                |
+| `Boolean`               | `true` or `false`             | `# === "true" &` | `boolean`             |
+| `UUID`                  | 8-4-4-4-12 hex groups         | identity     | `string` + `format: uuid` |
 
-Type annotation goes in the path string: `{id:Integer}`. Not in the filename.
+Types restrict which URLs match a route and coerce the captured string before it reaches
+the handler. They are not routing discriminators: sibling paths must use one dynamic
+segment name per level, so `/users/{id:Integer}` and `/users/{name}` together are a route
+error.
 
-Types serve dual purpose: they restrict which URLs match the route (an integer route
-won't match `/users/alice`) **and** they coerce the captured string to the right WL type
-before it reaches the handler.
+### Matching Order
 
-**Important**: type annotations are not routing discriminators. At most one dynamic
-segment is allowed per path level regardless of type. Two routes like
-`/users/{id:Integer}/...` and `/users/{name:String}/...` as siblings is a build-time
-error — and a REST API design smell.
+Every generated pattern is anchored with `StartOfString` / `EndOfString`. Routes are sorted
+by specificity: segment by segment, a literal sorts before a dynamic segment, and a longer
+path sorts before its own prefix. `/users/me` therefore wins over `/users/{id}` wherever
+either appears in the list.
 
-## Build Output: Generated URLDispatcher
+## Handlers and APIOperation
 
-The IR compiles to `_router.wl`:
+A handler is a `Function`, a symbol, or `APIOperation[spec, fn]`. It receives one
+Association of path params, coerced query params and the validated body (`#Body`).
+`APIOperation` declares query params (curated types, `Restricted` ranges and enumerations,
+defaults) and a JSON body spec (full `Interpreter` vocabulary). Invalid input is answered
+with 422 (400 for an unparsable body) and the list of all errors, before the handler runs.
 
-```wl
-(* _router.wl — GENERATED BY HERALD, DO NOT EDIT *)
-(* Source: api/ | Built: 2026-02-19 *)
+Return values are converted:
 
-Herald`MethodDispatch; (* ensure Herald runtime is loaded *)
+- Association or List → JSON, status from the spec's `"Status"` key (default 200)
+- `Null` → 204
+- `HTTPResponse` → unchanged
+- anything else → 500 plus a logged `APIRouter::badReturn` message
 
-URLDispatcher[{
+Strings are not converted, because a String could be meant as plain text or as JSON.
 
-  StartOfString ~~ "/users" ~~ EndOfString :>
-    Herald`MethodDispatch[
-      <|"GET" -> Function[{p}, ...], "POST" -> Function[{p}, ...]|>,
-      <||>
-    ],
+A request with a method the route does not handle gets 405 with an `Allow` header.
 
-  StartOfString ~~ "/users/" ~~ id:DigitCharacter.. ~~ EndOfString :>
-    Herald`MethodDispatch[
-      <|"GET" -> Function[{p}, ...], "DELETE" -> Function[{p}, ...]|>,
-      <|"id" -> FromDigits[id]|>
-    ]
+## Validation and the 500 Fallback
 
-}]
-```
+Route problems are detected when the router is built: duplicate paths, conflicting
+dynamic segment names, unknown types or methods, invalid handlers and malformed
+`APIOperation` specs. `APIRouter` issues one message per problem (WWE writes it to the
+kernel log) and returns a `URLDispatcher` that answers every request with a JSON 500. A
+broken deploy fails loudly instead of serving part of the API.
 
-Notes:
+`APIRouterValidate[routes]` runs the same checks and returns the problems as Failures, so
+a notebook or CI job can assert that `APIRouterValidate[$Routes]` is `{}`.
 
-- `StartOfString` / `EndOfString` required for exact matching (URLDispatcher default is
-  prefix-match — a subtle foot gun documented in the URLDispatcher reference)
-- `Except["/"]..` matches one or more non-slash characters (one URL segment)
-- Pattern-bound variables (`id`, `postId`) are naturally available in the `:>` RHS via
-  WL's RuleDelayed pattern matching — no special machinery needed
-- Handlers are inlined as WL expressions — the generated file is fully self-contained
+## OpenAPI
 
-## Runtime: Herald`MethodDispatch
+`OpenAPISpecification[routes, info]` returns an OpenAPI 3.1 document as an Association,
+from the same route table. Typed path params, query specs, body specs and declared
+`"Responses"` become JSON Schema; APIRouter's own 400, 422 and 405 responses are added.
+The document is served from an ordinary route; there is no router option for it.
 
-``Herald`MethodDispatch[handlers, pathParams]`` is the only runtime component:
+## Project Layout and Per-Kernel Reuse
 
-1. Reads `HTTPRequestData["Method"]`
-2. Looks up the handler for that method
-3. Calls `handler[pathParams]`
-4. Returns 405 with an `Allow` header if the method is not handled
+Observed WWE behaviour that shapes the layout:
 
-It is tiny and stable. It does not touch the filesystem.
+- Endpoint files are re-`Get` on every request, with no caching
+- Kernel state persists across `.wl` endpoint requests (per-request cleaning applies only
+  to MSP/JSP pages)
+- Each pool kernel holds its own state, and is recycled after `KernelAcquireLimit`
+  requests (default 2000)
+- Any file under the Active root can be requested directly
 
-## Handler File Format
-
-A handler file must evaluate to an Association mapping HTTP method strings to functions.
-Each function accepts a single `params` Association of path parameters.
-
-```wl
-(* api/users/[id].wl *)
-<|
-  "GET" -> Function[{params},
-    Module[{id = params["id"]},
-      HTTPResponse[200,
-        ExportForm[<|"id" -> id, "name" -> "Alice"|>, "JSON"],
-        <|"Content-Type" -> "application/json"|>]
-    ]
-  ],
-
-  "PUT" -> Function[{params},
-    Module[{id = params["id"], body = ImportString[HTTPRequestData["Body"], "JSON"]},
-      HTTPResponse[200,
-        ExportForm[<|"id" -> id, "updated" -> True|>, "JSON"],
-        <|"Content-Type" -> "application/json"|>]
-    ]
-  ],
-
-  "DELETE" -> Function[{params},
-    HTTPResponse[204, ""]
-  ]
-|>
-```
-
-`params` contains **only path parameters**, already coerced to their declared types.
-Everything else uses `HTTPRequestData`:
-
-- `HTTPRequestData["Query"]` — query params as `{"key" -> "value", ...}`
-- `HTTPRequestData["Body"]` — raw request body string
-- `HTTPRequestData["FormRules"]` — form data
-
-**Constraints on handler files:**
-
-- Must evaluate to an Association — anything else is a build-time error
-- Keys must be valid HTTP method strings — unknown methods are a build-time error
-- Should be **pure expressions** with no top-level side effects (no `x = ...` or
-  `f[x_] := ...` at file scope) — this keeps them testable in isolation and avoids
-  namespace pollution
-
-## Entry Point
-
-Human-authored `index.wl` — stable, never generated:
+The recommended layout is a project paclet that exports `$Routes` and
+`$Router = APIRouter[$Routes]`, stored outside the Active root, plus a two-line endpoint
+file under the Active root:
 
 ```wl
-(* index.wl — entry point *)
-$HeraldRoot = DirectoryName[$InputFileName];
-Get[$HeraldRoot <> "../Kernel/Herald.wl"];  (* load Herald runtime *)
-Get[$HeraldRoot <> "_router.wl"]           (* load generated router *)
+Needs["MyAPI`"];
+MyAPI`$Router
 ```
 
-`_router.wl` is regenerated by the build step; `index.wl` is not touched.
+`Needs` loads the paclet once per kernel, so the router is built once per pool kernel and
+the per-request `Get` only returns the existing `URLDispatcher`. For a small API whose
+route table sits inline in the endpoint file, wrap `APIRouter[...]` in `Once[...]` for the
+same effect. APIRouter has no cache of its own: router construction is cheap, and an
+on-disk cache keyed on the held expression could serve a stale router across deploys.
 
-## Build Step
+The only deployment requirement is that `Needs` of APIRouter and of the project paclet
+succeeds in the serving kernel. How that is arranged (paclets copied into the image,
+`PacletDirectoryLoad` in the kernel initialisation code, ...) is outside APIRouter's scope.
 
-```bash
-# One-shot build
-wolframscript -file build.wl -- api/ _router.wl
+## Testing
 
-# Watch mode (rebuild on any .wl change — trivial wrapper, implement later)
-wolframscript -file watch.wl -- api/ _router.wl
-```
-
-## Local Development
-
-Works with `Wolfram/WebServer` (no Tomcat needed):
-
-```wl
-PacletInstall["Wolfram/WebServer"]
-Needs["Wolfram`WebServer`"]
-WebServer`StartWebServer["DocumentRoot" -> "/path/to/examples/simple-api", "Port" -> 8080]
-```
-
-The same `index.wl` + `_router.wl` pair works with WWE/Tomcat in production.
-
-## Errors and Warnings
-
-The build step should fail loudly on structural problems and warn on likely mistakes:
-
-**Errors (abort build):**
-
-- Multiple dynamic segments at the same path level
-- Handler file does not evaluate to an Association
-- Unknown HTTP method key in handler Association
-- Unknown type annotation in path string
-- Conflicting routes (two paths matching the same URL pattern)
-
-**Warnings (build continues):**
-
-- Handler Association is empty (no methods defined)
-- Route defines `HEAD` but not `GET`
-- Handler file has no `DELETE` for a resource that has `GET`
+- `GenerateHTTPResponse[router, <|"Method" -> ..., "PathString" -> ..., "Body" -> ...|>]`
+  runs the full router in a plain kernel: matching, ordering, method dispatch, validation
+  and return-value conversion, without WWE
+- `APIRouterValidate[$Routes]` in CI catches route conflicts before deploy
+- WWE in Docker is the integration check against production behaviour
 
 ## Future Work
 
-- **Validation**: Query param type coercion and defaults (modelled on `APIFunction`'s `Interpreter`-based param types); JSON body schema validation
-- **OpenAPI generation**: Emit OpenAPI spec from the IR; handlers annotate param types and descriptions as metadata
-- **Catch-all routes**: `[...slug].wl` matching the remainder of the path
-- **Proper 404 vs 405**: 404 if no route matches at all; 405 if route matches but method doesn't (requires checking all routes before returning 404)
-- **Watch mode**: Rebuild on file changes (trivial `fswatch` wrapper)
-- **Type annotations in filenames**: Explore an alternative separator (not `:`) for declaring param types directly in filenames for file-based routing
+- Response handling: a `JSONResponse` helper; whether `"Responses"` specs also validate
+  outgoing bodies
+- `HTTPError`, a unified error envelope, and a mapping from `Failure` tags to HTTP statuses
+- Dependencies and guards (load-by-id-or-404, current-user-or-401), modelled on FastAPI
+- Middleware
+- Proper 404 vs 405 distinction across all routes
+- Catch-all path segments

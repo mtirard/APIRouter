@@ -1,102 +1,134 @@
-# Herald
+# APIRouter
 
-Build-time WL tool: compiles a file-based API directory structure (with `[param]`
-wildcards) into a self-contained `URLDispatcher` expression for Wolfram Web Engine.
+Paclet `MaximilienTirard/APIRouter` (context ``MaximilienTirard`APIRouter` ``): a
+code-based route-table library for Wolfram Web Engine (WWE). `APIRouter[routes]` turns a
+WL list of `path -> <|method -> handler|>` rules into a `URLDispatcher` expression in the
+serving kernel. There is no build step and no generated file.
 
-See VISION.md for full rationale and design decisions.
+See README.md for usage and VISION.md for rationale and design decisions.
 
 ## Project Structure
 
 ```
 PacletInfo.wl            Paclet manifest
 Kernel/
-  APIRouter.wl           Primary context: APIOperation, private MethodDispatch
-  Router.wl              APIRouter[routes]: route table -> URLDispatcher expression
-  Errors.wl              Message definitions + APIRouterError/APIRouterWarn helpers
+  APIRouter.wl           Primary context: usage messages, APIOperation validation,
+                         return-value conversion, private MethodDispatch
+  Router.wl              APIRouter, APIRouterValidate: route table -> IR -> URLDispatcher
+  OpenAPI.wl             OpenAPISpecification: route table -> OpenAPI 3.1 Association
+  Errors.wl              Message registry + APIRouterError/APIRouterWarn helpers
 Tests/
-  RunTests.wl            Test runner
+  RunTests.wl            Test runner (lists every .wlt file, including the example's)
+  HTTPTestHelpers.wl     APIRouterTests`sendRequest: drive a dispatcher in a plain kernel
   Paclet.wlt             Paclet identity and public surface
-  Router.wlt             APIRouter end-to-end tests via GenerateHTTPResponse
-  Runtime.wlt            Method dispatch / APIOperation validation tests
-  HTTPTestHelpers.wl     sendRequest helper for end-to-end tests
+  Router.wlt             Anchoring, path params, method dispatch, 405
+  Routing.wlt            Specificity ordering, nested route lists, Join
+  Responses.wlt          Return-value conversion
+  Runtime.wlt            APIOperation query/body validation
+  Validation.wlt         APIRouterValidate and the 500 fallback router
+  OpenAPI.wlt            OpenAPI document skeleton
+  OpenAPISchemas.wlt     OpenAPI query/body/response schemas
 examples/
   simple-api/
-    index.wl             WWE endpoint file with an inline route table
+    SimpleAPI/           Example project paclet (exports $Routes and $Router)
+      PacletInfo.wl
+      Kernel/SimpleAPI.wl
+      Tests/SimpleAPI.wlt
+    active/
+      index.wl           Two-line WWE endpoint file (goes under the WWE Active root)
 ```
 
 ## How to Run
 
-Run all tests:
+Run all tests (includes the example's tests):
 
 ```bash
 wolframscript -file Tests/RunTests.wl
 ```
 
-Serve locally (run in a WL session):
+Try a router in a plain kernel:
 
 ```wl
-PacletInstall["Wolfram/WebServer"]
-Needs["Wolfram`WebServer`"]
-WebServer`StartWebServer["DocumentRoot" -> "examples/simple-api", "Port" -> 8080]
+PacletDirectoryLoad[{".", "examples/simple-api/SimpleAPI"}];
+Needs["SimpleAPI`"];
+GenerateHTTPResponse[SimpleAPI`$Router,
+  <|"Method" -> "GET", "PathString" -> "/users/1"|>]
 ```
 
-Test manually:
-
-```bash
-curl http://localhost:8080/users
-curl http://localhost:8080/users/42
-curl -X DELETE http://localhost:8080/users/42
-```
+Integration: serve `examples/simple-api/active/index.wl` from a WWE Docker container
+whose kernels can load both paclets (see README.md, "Local Workflow").
 
 ## Architecture
 
-1. **FileScanner** (`Kernel/FileScanner.wl`): walks the `api/` tree, finds `index.wl`
-   and `[param].wl` files, evaluates each handler file (`Get`), produces IR
-2. **Compiler** (`Kernel/Compiler.wl`): converts flat IR into a URLDispatcher WL code
-   string, serializing inlined handler Associations via `ToString[..., InputForm]`
-3. **Runtime** (`Kernel/Herald.wl`): ``Herald`MethodDispatch`` — reads
-   `HTTPRequestData["Method"]`, dispatches to the right handler, returns 405 otherwise
+1. **Flatten** (`Router.wl`, `flattenRoutes`): nested route list → flat IR, one entry
+   per leaf route: `<|"Path", "Segments", "Handlers"|>`
+2. **Validate** (`entryFailures`): Failures for invalid entries, duplicate paths,
+   conflicting dynamic segment names, unknown types/methods, invalid handlers and
+   malformed `APIOperation` specs
+3. **Sort** (`sortEntries`): specificity order, independent of list order
+4. **Generate** (`entryRule`): one anchored `RuleDelayed` per entry; the evaluated
+   handler Association is injected with `With`; path-param coercion happens in the
+   generated right side
+5. **Runtime** (`APIRouter.wl`, private `MethodDispatch`): reads
+   `HTTPRequestData["Method"]`, returns 405 with `Allow` if unhandled, runs
+   `APIOperation` validation, calls the handler, converts the return value
 
 ## Key Decisions — Do Not Revisit
 
-- IR is always `Route[pathString, handlersAssociation]` — one form, handlers always
-  inlined (evaluated at build time, never at request time)
-- Handler files `Get`'d at build time; their return value (an Association) is serialized
-  into `_router.wl` via `ToString[..., InputForm]`
-- One dynamic segment per path level — two at the same level is a build-time error
-- Path param notation: `[param]` in filenames, `{param}` or `{param:Type}` in path
-  strings; **no type annotation in filenames** (colons forbidden on macOS/Windows)
-- Type vocabulary: String (default), Integer, Number, Boolean, UUID — curated enum,
-  not full `Interpreter` forms
-- `StartOfString` / `EndOfString` on every generated pattern (URLDispatcher is
-  prefix-match by default — this is the most common URLDispatcher foot gun)
-- Pattern variable names in generated code match param names directly (e.g. `id`, `postId`)
-- Flat IR — not nested
-- One handler file per route; method dispatch by Association key
-- Generated URLDispatcher depends only on ``Herald`MethodDispatch`` at runtime
+- Routes are code: a WL list of rules `path -> <|method -> handler|>` or
+  `path -> {childRules...}`. Rules, not an Association keyed by path, because duplicate
+  Association keys silently overwrite earlier ones
+- `APIRouter[routes]` builds the `URLDispatcher` as an expression in the serving kernel.
+  No build step, no generated file, no `ToString`/`InputForm` serialisation, no runtime
+  `Get` of handler files
+- Nested child lists are concatenated onto the parent prefix; `""` is the prefix itself.
+  Route lists are plain lists, so modules can export them and `Join` them
+- IR is flat; validate, then sort, then generate
+- Specificity order: segment by segment, a literal sorts before a dynamic segment, and a
+  longer path before its own prefix. List order never changes matching
+- One dynamic segment name per level among sibling paths
+- Path param notation `{param}` / `{param:Type}`. Type vocabulary: String (default),
+  Integer, Number, Boolean, UUID — curated, not full `Interpreter` forms
+- `StartOfString` / `EndOfString` on every generated pattern (URLDispatcher matches by
+  prefix otherwise)
+- An invalid route table never yields a partial router: `APIRouter` issues one message per
+  problem and returns a `URLDispatcher` that answers every request with a JSON 500.
+  `APIRouterValidate[routes]` returns the same problems as Failures
+- Method dispatch is private (``MaximilienTirard`APIRouter`Private`MethodDispatch``);
+  the public surface is `APIRouter`, `APIOperation`, `APIRouterValidate`,
+  `OpenAPISpecification`
+- No caching in APIRouter. Per-kernel reuse comes from `Needs` of the project paclet;
+  `Once[...]` is the alternative for an inline route table in the endpoint file
+- Recommended layout: a project paclet exporting `$Routes` and `$Router`, and a two-line
+  endpoint file. Handler code lives outside the WWE Active root, because WWE serves any
+  file under that root directly
+- How paclets reach the serving kernel is a deployment concern, not part of APIRouter
+- Strings returned by handlers are not converted (plain text vs JSON is ambiguous)
 
-## Handler File Contract
+## Handlers
 
-A handler file must:
+A handler is a `Function`, a symbol, or `APIOperation[spec, fn]` with `fn` a `Function` or
+symbol. It receives one Association: path params (coerced), coerced query params, and the
+validated body under `"Body"`. Test one in isolation by calling it with an Association:
+`handler[<|"id" -> 42|>]`.
 
-- Evaluate (via `Get`) to an Association with HTTP method strings as keys
-- Each value must be a `Function[...]`, a named function symbol, or `Endpoint[spec, fn]`
-- Handler receives one Association argument; access fields via named slots: `#id`, `#page`, `#Body`
-- **No top-level side effects** — no assignments, no `f[x_] :=` at file scope
-- Test a handler in isolation: `Get["api/users/[id].wl"]["GET"][<|"id" -> "42"|>]`
+## APIOperation
 
-## Endpoint
-
-`Endpoint[spec, fn]` wraps a handler with a validation spec. `spec` is an Association:
+`APIOperation[spec, fn]` wraps a handler with a validation spec. `spec` is an Association:
 
 ```wl
-Endpoint[
-  <|"Query" -> <|queryParamName -> queryParamSpec, ...|>,
-    "Body"  -> bodySpec|>,
+APIOperation[
+  <|"Query"  -> <|queryParamName -> queryParamSpec, ...|>,
+    "Body"   -> bodySpec,
+    "Status" -> 201|>,
   Function[...]]
 ```
 
-Both `"Query"` and `"Body"` are optional. `Endpoint[<||>, fn]` is valid.
+All keys are optional; `APIOperation[<||>, fn]` is valid. `"Status"` sets the status of a
+JSON response built from an Association or List return value (default 200). The keys
+`"Summary"`, `"Description"`, `"Tags"`, `"OperationId"`, `"Path"` (path-param descriptions)
+and `"Responses"` are OpenAPI metadata, ignored at request time. Any other key is a route
+validation error.
 
 **Query param spec forms** (curated vocab + `Restricted`; values are always URL strings):
 
@@ -113,6 +145,7 @@ Restricted["Integer", {1,100}] -> 20  (* optional restricted with default *)
 ```
 
 Coerced query params are merged into the params Association alongside path params.
+`"Body"` is reserved and cannot be a query param name.
 
 **Body spec forms** (full `Interpreter`; body is already parsed JSON):
 
@@ -129,8 +162,6 @@ CompoundElement[<|
   "addr"  -> CompoundElement[<|"city" -> "String"|>]
 |>]
 ```
-
-The validated body is available as `#Body` (PascalCase, reserved slot name).
 
 **Named slot access:**
 
@@ -166,8 +197,11 @@ The router converts what a handler returns:
 
 ## OpenAPI
 
-`OpenAPISpecification[routes, info]` maps the same route table to an OpenAPI 3.1 document:
+`OpenAPISpecification[routes, info]` maps the same route table to an OpenAPI 3.1 document.
+It is served as an ordinary route whose handler returns it; there is no router option.
 
+- Paths in `{param}` form; typed path params map to `integer`, `number`, `boolean`,
+  `string` (+ `format: uuid`)
 - `"Query"` specs → `in: query` parameters (`required`, `default`, `Restricted` →
   `minimum`/`maximum` or `enum`, `"Help"` → `description`)
 - `"Body"` → `requestBody` JSON Schema. Mapped Interpreter types: String, Integer, Number,
@@ -181,6 +215,18 @@ The router converts what a handler returns:
 - success response at `"Status"` (default 200; without `"Status"`, a declared 2xx replaces
   200); 400/422 with the `errors` envelope schema when `"Body"`/`"Query"` is present; 405 always
 
+## Testing
+
+- Test through public seams only: a request through a router, `APIRouterValidate[routes]`,
+  or `OpenAPISpecification[routes, info]`. Do not test private helpers or the shape of
+  generated patterns
+- Send requests with ``APIRouterTests`sendRequest[dispatcher, HTTPRequest[...]]``
+  (`Tests/HTTPTestHelpers.wl`). Do not call `GenerateHTTPResponse[dispatcher, HTTPRequest[...]]`
+  directly: on WL 15.0 it drops the request body. Response header keys come back lower-case
+- Inside a `.wlt` run by `TestReport`, `$InputFileName` is the runner script; use
+  `$TestFileName` for paths relative to the test file
+- Add every new `.wlt` file to the list in `Tests/RunTests.wl`
+
 ## WL Conventions
 
 - Functional style throughout; avoid mutation
@@ -189,23 +235,25 @@ The router converts what a handler returns:
   served as a 200 `text/plain` dump of the unevaluated expression
 - `ExportString[expr, "RawJSON"]` for JSON bodies, with `"ContentType" -> "application/json"`
   in the metadata. `None` cannot be exported to JSON; use `Null` for JSON `null`
-- Test a dispatcher end to end in a plain kernel with `HeraldTests`sendRequest[dispatcher, HTTPRequest[...]]`
-  (`Tests/HTTPTestHelpers.wl`). Do not call `GenerateHTTPResponse[dispatcher, HTTPRequest[...]]`
-  directly: it drops the request body
-- For raw body access outside `Endpoint`: `ImportString[HTTPRequestData["Body"], "RawJSON"]`
-- Error handling in build step uses `Throw`/`Catch` with tag ``Herald`Private`$HeraldError``
-- All `Message` calls go through `HeraldError` (fatal) or `HeraldWarn` (non-fatal)
+- For raw body access outside `APIOperation`: `ImportString[HTTPRequestData["Body"], "RawJSON"]`
+- Internal fatal errors use `Throw`/`Catch` with tag
+  ``MaximilienTirard`APIRouter`Private`$APIRouterError``; `APIRouter` never lets the
+  `Throw` escape
+- All `Message` calls go through `APIRouterError` (fatal) or `APIRouterWarn` (non-fatal)
 
 ## Errors and Warnings Philosophy
 
-Build-time errors should be specific, actionable, and point to the offending file/path.
-Prefer failing loudly to silently producing a broken router. The compiler is the last
-line of defence — validate the IR before generating code.
+Route-table problems are specific, actionable and name the offending path and method.
+Prefer failing loudly to serving a partial router. Validation runs before any rule is
+generated, so rule generation and method dispatch only see valid entries.
 
 See `Kernel/Errors.wl` for the full message registry.
 
 ## Out of Scope (for now)
 
-- Watch mode
-- 404 vs 405 distinction (currently always 405 for wrong method)
-- Type annotations in filenames
+- File-based routing (users can write a generator that produces a route list)
+- Caching across kernels or on disk
+- How paclets are installed or loaded in the serving kernel
+- 404 vs 405 distinction (currently 405 for a matched path with an unhandled method;
+  an unmatched path gets the server's default response)
+- `HTTPError`, a unified error envelope, dependencies/guards, middleware
