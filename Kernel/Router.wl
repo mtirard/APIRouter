@@ -130,7 +130,7 @@ operationSpecFailures[path_, method_, spec_Association] :=
       querySpecFailures[meta, Lookup[spec, "Query", <||>]],
       bodySpecFailures[meta, Lookup[spec, "Body", <||>]],
       responsesFailures[meta, Lookup[spec, "Responses", <||>]],
-      statusFailures[meta, Lookup[spec, "Status", 200]]]]
+      statusFailures[meta, Lookup[spec, "Status", $defaultStatus]]]]
 operationSpecFailures[path_, method_, spec_] :=
   {routeFailure["invalidOperationSpec", <|"Path" -> path, "Method" -> method|>,
     {path, method, spec}]}

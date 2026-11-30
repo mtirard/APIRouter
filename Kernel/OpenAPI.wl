@@ -88,23 +88,22 @@ pathTypeSchema["Number"]  := <|"type" -> "number"|>
 pathTypeSchema["Boolean"] := <|"type" -> "boolean"|>
 pathTypeSchema["UUID"]    := <|"type" -> "string", "format" -> "uuid"|>
 
-(* Query parameters from the "Query" spec, in any of its forms (see
-   normaliseQuerySpec). A parameter with a default is optional, as at request time;
-   "Help" becomes the description. *)
+(* Query parameters from the "Query" spec, in any of its forms, normalised by
+   normaliseQuerySpec (which also decides "Required"); "Help" becomes the
+   description. *)
 queryParameters[spec_Association] :=
   KeyValueMap[queryParameter[#1, normaliseQuerySpec[#2]] &, Lookup[spec, "Query", <||>]]
 
-queryParameter[name_, query_Association] :=
+queryParameter[name_, field_Association] :=
   Join[
     <|"name"     -> name,
       "in"       -> "query",
-      "required" -> TrueQ[Lookup[query, "Required", True]] &&
-                      !KeyExistsQ[query, "Default"]|>,
-    KeyTake[KeyMap[Replace["Help" -> "description"], query], {"description"}],
-    <|"schema"   -> withDefault[interpreterSchema[query["Interpreter"]], query]|>]
+      "required" -> field["Required"]|>,
+    KeyTake[KeyMap[Replace["Help" -> "description"], field], {"description"}],
+    <|"schema"   -> withDefault[interpreterSchema[field["Interpreter"]], field]|>]
 
-withDefault[schema_Association, fieldSpec_Association] :=
-  Join[schema, KeyTake[KeyMap[Replace["Default" -> "default"], fieldSpec], {"default"}]]
+withDefault[schema_Association, field_Association] :=
+  Join[schema, KeyTake[KeyMap[Replace["Default" -> "default"], field], {"default"}]]
 
 (* -- Interpreter specs -> JSON Schema ------------------------------------------ *)
 
@@ -147,23 +146,23 @@ interpreterSchema[other_] :=
 (* -- Body specs ---------------------------------------------------------------- *)
 
 (* A body spec ("Body", or a "Responses" value) is either a plain Association of
-   field specs, or a direct Interpreter spec. In the plain form a field is required
-   unless it has "Required" -> False or a "Default", as at request time. *)
+   field specs, or a direct Interpreter spec. In the plain form each field is
+   normalised by normaliseBodyFieldSpec, which decides "Required" as at request
+   time. *)
 bodySchema[fields_Association] :=
-  With[{norms = normaliseBodyFieldSpec /@ fields},
-    With[{required = Keys[Select[norms, #[[2]] && !#[[3]] &]]},
+  With[{normalised = normaliseBodyFieldSpec /@ fields},
+    With[{required = Keys[Select[normalised, #Required &]]},
       Join[
         <|"type" -> "object",
-          "properties" -> Map[bodyFieldSchema, fields]|>,
+          "properties" -> Map[bodyFieldSchema, normalised]|>,
         If[required === {}, <||>, <|"required" -> required|>]]]]
 bodySchema[spec_] := interpreterSchema[spec]
 
 bodyFieldSchema[field_Association] :=
   Join[
-    interpreterSchema[Lookup[field, "Interpreter", "String"]],
+    interpreterSchema[field["Interpreter"]],
     KeyTake[KeyMap[Replace[{"Help" -> "description", "Default" -> "default"}], field],
       {"description", "default"}]]
-bodyFieldSchema[spec_] := interpreterSchema[spec]
 
 jsonContent[schema_Association] :=
   <|"content" -> <|"application/json" -> <|"schema" -> schema|>|>|>
@@ -200,7 +199,8 @@ successResponse[spec_Association, declared_Association] :=
     AnyTrue[Keys[declared], StringStartsQ["2"]],
       <||>,
     True,
-      <|"200" -> responseObject["200", Null]|>]
+      With[{code = ToString[$defaultStatus]},
+        <|code -> responseObject[code, Null]|>]]
 
 responseObject[code_String, body_] :=
   Join[

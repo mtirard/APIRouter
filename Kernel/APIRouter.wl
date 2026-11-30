@@ -53,77 +53,92 @@ Begin["`Private`"]
 
 $ValidMethods = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"};
 
-(* -- Query param spec normalisation ------------------------------------------- *)
+(* Status of a JSON response built from an Association or List return value when the
+   APIOperation spec has no "Status". *)
+$defaultStatus = 200;
 
-(* Normalise a single query param spec to a canonical Association.
-   Accepted forms:
+(* -- Field spec normalisation -------------------------------------------------- *)
+
+(* Query parameter specs and body field specs normalise to one shape:
+     <|"Interpreter" -> spec, "Required" -> True|False,
+       ("Default" -> value), ("Help" -> text)|>
+   "Default" and "Help" are present only when declared. "Required" is the effective
+   rule: a field is required unless it has "Required" -> False or a "Default".
+   Validation, OpenAPI parameters and OpenAPI body schemas all read this shape.
+
+   Query parameter spec forms:
      "Integer"                       required, type "Integer"
      Restricted["Integer", {1,100}]  required, restricted type
      "Integer" -> 1                  optional with default 1
      Restricted[...] -> 1            optional restricted with default
-     <|"Interpreter"->..., ...|>     already canonical *)
-normaliseQuerySpec[spec_Association] := spec
+     <|"Interpreter" -> ..., ...|>   Association form (Interpreter default "String")
+   Body field spec forms:
+     any Interpreter spec            required ("String", "EmailAddress",
+                                     CompoundElement[...], ...)
+     <|"Interpreter" -> ..., ...|>   Association form *)
+normaliseFieldSpec[field_Association] :=
+  Join[
+    <|"Interpreter" -> Lookup[field, "Interpreter", "String"],
+      "Required"    -> TrueQ[Lookup[field, "Required", True]] &&
+                         !KeyExistsQ[field, "Default"]|>,
+    KeyTake[field, {"Default", "Help"}]]
+normaliseFieldSpec[spec_] := normaliseFieldSpec[<|"Interpreter" -> spec|>]
+
 normaliseQuerySpec[Rule[type_, default_]] :=
-  <|"Interpreter" -> type, "Required" -> False, "Default" -> default|>
-normaliseQuerySpec[type_] :=
-  <|"Interpreter" -> type, "Required" -> True|>
+  normaliseFieldSpec[<|"Interpreter" -> type, "Default" -> default|>]
+normaliseQuerySpec[spec_] := normaliseFieldSpec[spec]
 
-(* -- Body field spec normalisation -------------------------------------------- *)
+normaliseBodyFieldSpec[spec_] := normaliseFieldSpec[spec]
 
-(* Normalise a body field spec to {interpSpec, required, hasDefault, default}.
-   Accepted forms:
-     "String"                                             required
-     "EmailAddress"                                       required
-     CompoundElement[...]                                 required, nested spec
-     <|"Interpreter" -> ..., "Required" -> False, ...|>  association form *)
-normaliseBodyFieldSpec[assoc_Association] :=
-  { Lookup[assoc, "Interpreter", "String"],
-    Lookup[assoc, "Required",    True],
-    KeyExistsQ[assoc, "Default"],
-    Lookup[assoc, "Default",     None] }
-normaliseBodyFieldSpec[spec_] :=
-  {spec, True, False, None}
+(* -- Field outcomes ------------------------------------------------------------ *)
+
+(* The outcome of one declared field, given its normalised spec and its input: the
+   interpreted value, a Failure from Interpreter, or Missing["NoInput"] when the
+   request does not supply it. An outcome is <|"Value" -> v|> to pass v to the
+   handler, <|"Error" -> error|>, or absent (the caller's choice) when an optional
+   field without a default is not supplied. *)
+fieldError[source_String, param_, message_String] :=
+  <|"source" -> source, "param" -> param, "message" -> message|>
+
+requiredMessage["query"] = "Parameter is required";
+requiredMessage["body"]  = "Field is required";
+
+fieldOutcome[source_, name_, norm_, input_, absent_] :=
+  Which[
+    FailureQ[input],
+      <|"Error" -> fieldError[source, name, input["Message"]]|>,
+    input =!= Missing["NoInput"],
+      <|"Value" -> input|>,
+    norm["Required"],
+      <|"Error" -> fieldError[source, name, requiredMessage[source]]|>,
+    KeyExistsQ[norm, "Default"],
+      <|"Value" -> norm["Default"]|>,
+    True,
+      absent]
+
+(* <|name -> outcome, ...|> -> {<|name -> value, ...|>, errorList} *)
+collectOutcomes[outcomes_Association] :=
+  { #Value & /@ Select[outcomes, KeyExistsQ[#, "Value"] &],
+    Cases[Values[outcomes], KeyValuePattern["Error" -> error_] :> error] }
 
 (* -- Query validation ---------------------------------------------------------- *)
 
 (* Validate and coerce all declared query params from the current request.
-   Returns {coercedAssociation, errorList}. *)
+   Returns {coercedAssociation, errorList}. An optional parameter without a default
+   that the request omits is passed as Missing["KeyAbsent", name]. *)
 validateQuery[querySpec_Association] :=
-  Module[{queryData = Association[HTTPRequestData["Query"]],
-          errors = {}, coerced = <||>},
-    KeyValueMap[
-      Function[{name, rawSpec},
-        Module[{spec = normaliseQuerySpec[rawSpec],
-                interp, required, hasDefault, default, raw, result},
-          interp     = spec["Interpreter"];
-          required   = Lookup[spec, "Required",  True];
-          hasDefault = KeyExistsQ[spec, "Default"];
-          default    = Lookup[spec, "Default",   None];
-          raw        = Lookup[queryData, name,   Missing[]];
-          Which[
-            MissingQ[raw] && required && !hasDefault,
-              AppendTo[errors,
-                <|"source" -> "query", "param" -> name,
-                  "message" -> "Parameter is required"|>],
-            MissingQ[raw] && hasDefault,
-              AssociateTo[coerced, name -> default],
-            MissingQ[raw],
-              AssociateTo[coerced, name -> Missing["KeyAbsent", name]],
-            True,
-              result = Quiet[Interpreter[interp][raw]];
-              If[FailureQ[result],
-                AppendTo[errors,
-                  <|"source" -> "query", "param" -> name,
-                    "message" -> result["Message"]|>],
-                AssociateTo[coerced, name -> result]
-              ]
-          ]
-        ]
-      ],
-      querySpec
-    ];
-    {coerced, errors}
-  ]
+  With[{queryData = Association[HTTPRequestData["Query"]]},
+    collectOutcomes @ Association @ KeyValueMap[
+      Function[{name, spec},
+        With[{norm = normaliseQuerySpec[spec]},
+          name -> fieldOutcome["query", name, norm,
+            interpretQueryValue[norm["Interpreter"],
+              Lookup[queryData, name, Missing["NoInput"]]],
+            <|"Value" -> Missing["KeyAbsent", name]|>]]],
+      querySpec]]
+
+interpretQueryValue[_, absent : Missing["NoInput"]] := absent
+interpretQueryValue[interpreter_, raw_] := Quiet[Interpreter[interpreter][raw]]
 
 (* -- Body validation ----------------------------------------------------------- *)
 
@@ -137,116 +152,79 @@ validateQuery[querySpec_Association] :=
      - A plain Association of field specs (extended form, supports per-field
        Required/Default via association form values). All valid Interpreter types
        accepted, including "EmailAddress", "URL", "PhoneNumber", CompoundElement,
-       RepeatingElement, etc. APIRouter wraps it in CompoundElement automatically.
+       RepeatingElement, etc. The field specs are interpreted together as a
+       CompoundElement.
      - Any direct Interpreter spec: CompoundElement[...], RepeatingElement[...],
        a type string like "String", etc. *)
-validateBody[bodySpec_] :=
-  Module[{rawBody = HTTPRequestData["Body"], parsed},
+validateBody[bodySpec_] := bodyResult[bodySpec, parseBody[HTTPRequestData["Body"]]]
 
-    (* Parse JSON - empty body is treated as an empty association *)
-    parsed = If[rawBody === "" || rawBody === None,
-      <||>,
-      Module[{p = Quiet[Check[ImportString[rawBody, "RawJSON"], $Failed]]},
-        If[p === $Failed || FailureQ[p],
-          Return[{Missing["UnparsableJSON"],
-            {<|"source" -> "body", "param" -> Null,
-               "message" -> "Request body is not valid JSON"|>}}]
-        ];
-        p
-      ]
-    ];
+(* An empty body is treated as an empty Association. *)
+parseBody["" | None] := <||>
+parseBody[raw_] :=
+  Replace[Quiet[Check[ImportString[raw, "RawJSON"], $Failed]],
+    _?FailureQ -> Missing["UnparsableJSON"]]
 
-    Which[
+bodyResult[_, unparsable : Missing["UnparsableJSON"]] :=
+  {unparsable, {fieldError["body", Null, "Request body is not valid JSON"]}}
 
-      (* -- Extended Association form ------------------------------------------
-         Each field value is either a direct Interpreter spec or an Association
-         with "Interpreter", "Required", "Default" keys (mirrors APIFunction).
-         Interpreter[CompoundElement[...]] returns a partial result where each
-         field is its coerced value, a Failure object, or Missing["NoInput"]
-         (absent from input). We collect all field errors in one pass. *)
-      AssociationQ[bodySpec],
-        Module[{norms, interpAssoc, result, errors = {}, finalBody = <||>},
-          norms      = Map[normaliseBodyFieldSpec, bodySpec];
-          interpAssoc = Map[First, norms];
-          result     = Quiet[Interpreter[CompoundElement[interpAssoc]][parsed]];
-          KeyValueMap[
-            Function[{field, norm},
-              Module[{val = result[field],
-                      required = norm[[2]], hasDefault = norm[[3]], default = norm[[4]]},
-                Which[
-                  FailureQ[val],
-                    AppendTo[errors,
-                      <|"source" -> "body", "param" -> field,
-                        "message" -> val["Message"]|>],
-                  val === Missing["NoInput"] && required && !hasDefault,
-                    AppendTo[errors,
-                      <|"source" -> "body", "param" -> field,
-                        "message" -> "Field is required"|>],
-                  val === Missing["NoInput"] && hasDefault,
-                    AssociateTo[finalBody, field -> default],
-                  val === Missing["NoInput"],
-                    Null,  (* optional, absent - omit from finalBody *)
-                  True,
-                    AssociateTo[finalBody, field -> val]
-                ]
-              ]
-            ],
-            norms
-          ];
-          If[errors =!= {}, {Missing[], errors}, {finalBody, {}}]
-        ],
+(* Extended Association form. Interpreter[CompoundElement[...]] returns a partial
+   result where each field is its coerced value, a Failure object, or
+   Missing["NoInput"] (absent from input), so all field errors are collected in one
+   pass. An optional field without a default that is absent is omitted. *)
+bodyResult[fields_Association, parsed_] :=
+  With[{normalised = normaliseBodyFieldSpec /@ fields},
+    With[{interpreted =
+            Quiet[Interpreter[CompoundElement[#Interpreter & /@ normalised]][parsed]]},
+      Replace[
+        collectOutcomes @ Association @ KeyValueMap[
+          #1 -> fieldOutcome["body", #1, #2, interpreted[#1], <||>] &,
+          normalised],
+        {_, errors : {__}} :> {Missing[], errors}]]]
 
-      (* -- Direct Interpreter spec --------------------------------------------
-         CompoundElement, RepeatingElement, type string, etc.
-         Applied as-is; a Failure yields a single error. *)
-      True,
-        Module[{result = Quiet[Interpreter[bodySpec][parsed]]},
-          If[FailureQ[result],
-            {Missing[],
-              {<|"source" -> "body", "param" -> Null,
-                 "message" -> result["Message"]|>}},
-            {result, {}}
-          ]
-        ]
-    ]
-  ]
+(* Direct Interpreter spec, applied as-is; a Failure yields a single error. *)
+bodyResult[spec_, parsed_] :=
+  Replace[Quiet[Interpreter[spec][parsed]], {
+    failure_?FailureQ :> {Missing[], {fieldError["body", Null, failure["Message"]]}},
+    result_ :> {result, {}}}]
 
-(* -- Error responses ----------------------------------------------------------- *)
+(* -- JSON responses ------------------------------------------------------------ *)
 
-(* JSON error envelope <|"errors" -> {<|"source", "param", "message"|>, ...}|>.
+(* HTTPResponse with expr as its JSON body, or $Failed when expr has no JSON form.
    HTTPResponse takes the body first and the status in the metadata Association;
    HTTPResponse[status, body, ...] does not evaluate to a response and is served
    as a 200 text/plain dump of the unevaluated expression. *)
+jsonResponse[status_Integer, expr_] :=
+  With[{json = Quiet[ExportString[expr, "RawJSON"]]},
+    If[StringQ[json],
+      HTTPResponse[json, <|"StatusCode" -> status, "ContentType" -> "application/json"|>],
+      $Failed]]
+
+(* JSON error envelope <|"errors" -> {<|"source", "param", "message"|>, ...}|>. *)
 validationErrorResponse[status_Integer, errors_List] :=
-  HTTPResponse[
-    ExportString[<|"errors" -> errors|>, "RawJSON"],
-    <|"StatusCode" -> status, "ContentType" -> "application/json"|>]
+  jsonResponse[status, <|"errors" -> errors|>]
+
+(* Generic JSON 500, shared by bad handler returns and the router built from an
+   invalid route table. *)
+internalErrorResponse[] :=
+  jsonResponse[500, <|"error" -> "Internal Server Error"|>]
 
 (* -- APIOperation dispatch ------------------------------------------------------ *)
 
+(* Validates the request against the spec, then calls fn with the path params,
+   the coerced query params and, when the spec has "Body", the validated body under
+   "Body". Unparsable JSON gives 400, any other validation error 422. *)
 dispatchOperation[APIOperation[spec_Association, fn_], pathParams_Association] :=
-  Module[{hasQuery = KeyExistsQ[spec, "Query"],
-          hasBody  = KeyExistsQ[spec, "Body"],
-          queryCoerced, queryErrors, bodyResult, bodyErrors,
-          allErrors, mergedParams},
-    {queryCoerced, queryErrors} =
-      If[hasQuery, validateQuery[spec["Query"]], {<||>, {}}];
-    {bodyResult, bodyErrors} =
-      If[hasBody,  validateBody[spec["Body"]],  {Missing[], {}}];
-
-    allErrors = Join[queryErrors, bodyErrors];
-    Which[
-      bodyResult === Missing["UnparsableJSON"],
-        validationErrorResponse[400, allErrors],
-      allErrors =!= {},
-        validationErrorResponse[422, allErrors],
-      True,
-      (* Merge path params + coerced query params; body at "Body" key *)
-      mergedParams = Join[pathParams, queryCoerced];
-      If[hasBody, mergedParams = Append[mergedParams, "Body" -> bodyResult]];
-      fn[mergedParams]
-    ]
-  ]
+  With[{query = validateQuery[Lookup[spec, "Query", <||>]],
+        body  = If[KeyExistsQ[spec, "Body"], validateBody[spec["Body"]], None]},
+    With[{errors = Join[Last[query], If[body === None, {}, Last[body]]]},
+      Which[
+        MatchQ[body, {Missing["UnparsableJSON"], _}],
+          validationErrorResponse[400, errors],
+        errors =!= {},
+          validationErrorResponse[422, errors],
+        True,
+          fn[Join[pathParams, First[query],
+            If[body === None, <||>, <|"Body" -> First[body]|>]]]]]]
 
 (* -- Return-value conversion ---------------------------------------------------- *)
 
@@ -259,13 +237,7 @@ dispatchOperation[APIOperation[spec_Association, fn_], pathParams_Association] :
    or as JSON. A valid HTTPResponse is one that reports an integer status code;
    forms such as HTTPResponse[404, body] stay unevaluated and do not. *)
 toResponse[status_Integer, result_ /; AssociationQ[result] || ListQ[result]] :=
-  With[{json = Quiet[ExportString[result, "RawJSON"]]},
-    If[StringQ[json],
-      HTTPResponse[json,
-        <|"StatusCode" -> status, "ContentType" -> "application/json"|>],
-      badReturnResponse[result]
-    ]
-  ]
+  Replace[jsonResponse[status, result], $Failed :> badReturnResponse[result]]
 toResponse[_, Null] :=
   HTTPResponse["", <|"StatusCode" -> 204, "ContentType" -> None|>]
 toResponse[_, result_HTTPResponse] /; IntegerQ[Quiet[result["StatusCode"]]] :=
@@ -279,12 +251,6 @@ badReturnResponse[result_] := (
   internalErrorResponse[]
 )
 
-(* Generic JSON 500, shared by bad handler returns and the router built from an
-   invalid route table. *)
-internalErrorResponse[] :=
-  HTTPResponse[ExportString[<|"error" -> "Internal Server Error"|>, "RawJSON"],
-    <|"StatusCode" -> 500, "ContentType" -> "application/json"|>]
-
 (* -- Method dispatch ------------------------------------------------------------ *)
 
 (* MethodDispatch[handlers, pathParams] dispatches the current HTTP request to the
@@ -293,22 +259,20 @@ internalErrorResponse[] :=
    Association of path parameters, already type-coerced. Returns a 405 response with
    an Allow header if the method is not handled. *)
 MethodDispatch[handlers_Association, pathParams_Association] :=
-  Module[{method, handler},
-    method  = HTTPRequestData["Method"];
-    handler = Lookup[handlers, method, Missing["KeyAbsent", method]];
-    Which[
-      MissingQ[handler],
-        HTTPResponse["Method Not Allowed",
-          <|"StatusCode"  -> 405,
-            "ContentType" -> "text/plain",
-            "Headers"     -> {"Allow" -> StringRiffle[Keys[handlers], ", "]}|>],
-      MatchQ[handler, APIOperation[_Association, _]],
-        toResponse[Lookup[First[handler], "Status", 200],
-          dispatchOperation[handler, pathParams]],
-      True,
-        toResponse[200, handler[pathParams]]
-    ]
-  ]
+  With[{method = HTTPRequestData["Method"]},
+    dispatchHandler[Lookup[handlers, method, Missing["KeyAbsent", method]],
+      handlers, pathParams]]
+
+dispatchHandler[_Missing, handlers_, _] :=
+  HTTPResponse["Method Not Allowed",
+    <|"StatusCode"  -> 405,
+      "ContentType" -> "text/plain",
+      "Headers"     -> {"Allow" -> StringRiffle[Keys[handlers], ", "]}|>]
+dispatchHandler[operation : APIOperation[spec_Association, _], _, pathParams_] :=
+  toResponse[Lookup[spec, "Status", $defaultStatus],
+    dispatchOperation[operation, pathParams]]
+dispatchHandler[handler_, _, pathParams_] :=
+  toResponse[$defaultStatus, handler[pathParams]]
 
 End[]
 
